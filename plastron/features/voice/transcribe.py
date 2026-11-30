@@ -33,6 +33,8 @@ def fake():
 
 
 def queue(take, wav_path):
+    if pending(take.uid):               # (already waiting / running: once is enough)
+        return
     take.status = 'WAITING'
     _queue.append((take.uid, wav_path))
     if not bpy.app.timers.is_registered(_tick):
@@ -55,7 +57,8 @@ def status():
                 doing = f.read().strip()
         except OSError:
             doing = ""
-        return f"{doing or 'Transcribing...'}  ({secs // 60}:{secs % 60:02d})"
+        more = f", {len(_queue)} more waiting" if _queue else ""
+        return f"{doing or 'Transcribing...'}  ({secs // 60}:{secs % 60:02d}{more})"
     if _queue:
         return deps.status() or "Transcription waiting..."
     return _last_error[0]

@@ -1052,6 +1052,13 @@ Plastron/
   through transcribe.write_wav (any sound, packed or not -> 16 kHz mono
   WAV), and Find also re-queues voice clips with no words that aren't
   waiting / running (ums.stuck; an empty transcript is "[]", never retried).
+  One job per RECORDING (Ollie: "listening for ums is an hour in and isn't
+  even half way through the 360"): pieces of one recording had different
+  take uids, and Find / Transcribe Again queued one job per uid, each
+  transcribing the WHOLE recording. Now takes are grouped by their sound:
+  one uid, one job; a recording already transcribed on any piece shares
+  its words with the others (no job); queue() skips a waiting uid; the
+  header shows "n more waiting".
   Choosing which ums go (Ollie: "can I choose which ums I want to delete?"
   / "deselect some selected ums"): after Separate, Shift+click an um to
   drop it (and its picture) from the selection; the Ums Delete button and

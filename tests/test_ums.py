@@ -250,4 +250,69 @@ def steps():
             and got == ["uh", "one", "more", "um", "time"], (takes.active_take(clip).status, got))
 
 
+    # Pieces of ONE recording with different take uids and no words (Ollie:
+    # "an hour in and isn't even half way through the 360": each piece's job
+    # transcribed the whole recording again). Find: one job for the recording.
+    import uuid
+    sc = bpy.context.scene
+    long_movie = os.path.join(folder, "pieces.mp4")
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error",
+                    "-f", "lavfi", "-i", "testsrc=size=160x90:rate=24:duration=12",
+                    "-f", "lavfi", "-i", "sine=frequency=300:duration=12",
+                    "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", long_movie], check=True)
+    end = max(clips.end(s) for s in clips.top_clips(sc))
+    snd = next(s for s in media.place(sc, long_movie, frame=end + 48) if s.type == 'SOUND')
+    s0 = clips.start(snd)
+    ripple_ = h.module("timeline.ripple")
+    for k in range(1, 6):
+        f = s0 + k * 48
+        ripple_.split(sc, [c for c in clips.top_clips(sc) if c.type == 'SOUND' and clips.start(c) < f < clips.end(c)], f)
+    yield 0.3
+    sc = bpy.context.scene
+    sound_ptr = sc.sequence_editor.strips_all[snd.name].sound
+    pieces = [c for c in clips.top_clips(sc) if c.type == 'SOUND' and c.sound == sound_ptr]
+    for c in pieces:                                  # (the state Ollie's project was in)
+        t = h.module("features.voice.takes")._add_take(c, c.sound, 12.0)
+        t.uid, t.status = uuid.uuid4().hex[:10], 'FAILED'
+        c.plastron_voice.active = len(c.plastron_voice.takes) - 1
+    names = [c.name for c in pieces]
+    started = []
+    real_queue = transcribe.queue
+    transcribe.queue = lambda take, path: started.append(take.uid) or real_queue(take, path)
+    try:
+        os.environ["PLASTRON_FAKE_WORDS"] = "a b um c d e f g h i j k"
+        for c in clips.top_clips(sc):
+            c.select = False
+        with h.override('SEQUENCE_EDITOR'):
+            bpy.ops.plastron.ums(action='FIND')
+        for _ in range(300):
+            yield 0.1
+            if not transcribe.busy():
+                break
+    finally:
+        transcribe.queue = real_queue
+    yield 0.3
+    sc = bpy.context.scene
+    got = [takes.active_take(sc.sequence_editor.strips_all[n]) for n in names]
+    h.check(f"{len(names)} pieces of one recording, each its own empty take: Find makes ONE job for the recording",
+            len(started) == 1 and len(names) >= 5, (len(started), len(names)))
+    h.check("...and every piece gets the transcript", all(t.words_json and t.status == 'DONE' for t in got),
+            [t.status for t in got])
+    # One piece has words, the others none: the others share it, no job.
+    for t in got[1:]:
+        t.uid, t.words_json, t.status = uuid.uuid4().hex[:10], "", 'FAILED'
+    started.clear()
+    transcribe.queue = lambda take, path: started.append(take.uid) or real_queue(take, path)
+    try:
+        with h.override('SEQUENCE_EDITOR'):
+            bpy.ops.plastron.ums(action='FIND')
+        yield 0.3
+    finally:
+        transcribe.queue = real_queue
+    sc = bpy.context.scene
+    got = [takes.active_take(sc.sequence_editor.strips_all[n]) for n in names]
+    h.check("a recording with a transcript on one piece: the other pieces share it (no job)",
+            not started and all(t.words_json == got[0].words_json for t in got), (started, [bool(t.words_json) for t in got]))
+
+
 h.run(steps())

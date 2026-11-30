@@ -250,6 +250,16 @@ def transcribe_clip(scene, strip):
     queue it for the speech model. Its pieces (split copies) share it."""
     sound = strip.sound
     same = [s for s in clips.top_clips(scene) if needs_transcript(s) and s.sound == sound]
+    known = _heard(scene).get(sound.as_pointer()) if sound is not None else None
+    if known is not None:                      # (another piece of it has a transcript: share it)
+        donor = next(takes.active_take(c) for c in clips.top_clips(scene) if takes.is_voice(c)
+                     and takes.active_take(c).sound == sound and takes.active_take(c).words_json)
+        for s in same:
+            t = takes._add_take(s, sound, donor.duration)
+            t.uid, t.words_json, t.status = donor.uid, known, 'DONE'
+            s.plastron_voice.active = len(s.plastron_voice.takes) - 1
+        _dirty()
+        return False
     take = None
     path = None
     for s in same:
@@ -272,18 +282,49 @@ def transcribe_clip(scene, strip):
     return True
 
 
+def _heard(scene):
+    """{sound pointer: words_json} of recordings that already have a
+    transcript (any piece of them)."""
+    out = {}
+    for s in clips.top_clips(scene):
+        take = takes.active_take(s) if takes.is_voice(s) else None
+        if take is not None and take.sound is not None and take.words_json:
+            out.setdefault(take.sound.as_pointer(), take.words_json)
+    return out
+
+
 def stuck(scene):
     """Voice clips with no words that aren't being transcribed: their job
     failed, or Plastron closed before it finished. Find tries them again
     (Ollie: newer audio "still doesn't find the ums": a failed transcript
-    made Find skip it for good). One per take."""
-    out, seen = [], set()
+    made Find skip it for good).
+
+    ONE job per RECORDING (Ollie: "listening for ums is an hour in and isn't
+    even half way through the 360": pieces of one recording had different
+    take uids, so it was transcribed whole once per piece): the takes of a
+    recording are given one uid (one transcript serves them all), and a
+    recording that already has a transcript on another piece just shares
+    it (no job)."""
+    heard = _heard(scene)
+    groups = {}                     # sound pointer -> [takes]
     for s in clips.top_clips(scene):
         take = takes.active_take(s) if takes.is_voice(s) and not s.get(MARK) else None
-        if take is None or take.uid in seen or take.words_json or transcribe.pending(take.uid):
+        if take is None or take.sound is None or take.words_json or transcribe.pending(take.uid):
             continue
-        seen.add(take.uid)
-        out.append(take)
+        groups.setdefault(take.sound.as_pointer(), []).append(take)
+    out = []
+    for key, group in groups.items():
+        if key in heard:
+            for t in group:
+                t.words_json, t.status, t.error = heard[key], 'DONE', ""
+            continue
+        first = group[0]
+        if any(transcribe.pending(t.uid) for t in group):
+            first = next(t for t in group if transcribe.pending(t.uid))
+        for t in group:
+            t.uid = first.uid
+        if not transcribe.pending(first.uid):
+            out.append(first)
     return out
 
 
@@ -350,12 +391,16 @@ class PLASTRON_OT_ums(bpy.types.Operator):
             self.report({'INFO'}, f"Transcribing {done} sound{'s' if done > 1 else ''}...")
             _state["show"] = True
         elif self.action == 'AGAIN':
-            seen, n = set(), 0
+            groups = {}                    # (one job per recording, every piece's take sharing it)
             for s in clips.top_clips(scene):
                 take = takes.active_take(s) if s.select and takes.is_voice(s) else None
-                if take is not None and take.uid not in seen:
-                    seen.add(take.uid)
-                    n += transcribe.queue_again(take)
+                if take is not None and take.sound is not None:
+                    groups.setdefault(take.sound.as_pointer(), []).append(take)
+            n = 0
+            for group in groups.values():
+                for t in group[1:]:
+                    t.uid = group[0].uid
+                n += transcribe.queue_again(group[0])
             if not n:
                 self.report({'INFO'}, "Select transcribed clips first")
                 return {'CANCELLED'}
@@ -367,10 +412,11 @@ class PLASTRON_OT_ums(bpy.types.Operator):
             started = sum(1 for s in todo if needs_transcript(s) and transcribe_clip(scene, s))
             started += sum(1 for take in stuck(scene) if transcribe.queue_again(take))
             _dirty()
+            _dirty()
             n = len(found(scene))
             msg = f"{n} um{'s' if n != 1 else ''} found" if n else "No ums found"
             if started:
-                msg += (f"; transcribing {started} new clip{'s' if started != 1 else ''} first "
+                msg += (f"; transcribing {started} recording{'s' if started != 1 else ''} first "
                         "(their ums show when that's done)")
             self.report({'INFO'}, msg)
         elif self.action == 'HIDE':
