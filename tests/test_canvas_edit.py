@@ -226,6 +226,13 @@ def steps():
     yield 0.4
     p = painted()
     h.check("Delete erases the selected pixels", not p[650, 1050] and p[650, 1150])
+    h.key('Z', ctrl=True)                              # X erases like Delete (Ollie)
+    yield 0.6
+    h.check("(Ctrl+Z brings the pixels back)", painted()[650, 1050])
+    h.key('X')
+    yield 0.4
+    p = painted()
+    h.check("X erases the selected pixels like Delete", not p[650, 1050] and p[650, 1150])
 
     # --- Flip ----------------------------------------------------------------------------------
     h.key('D', ctrl=True)

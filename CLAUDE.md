@@ -895,7 +895,9 @@ Plastron/
   (keyframe view, script...) is turned into one for that moment
   (canvas_edit/image_paste.py).
   Same pan/zoom drags work on the timeline.
-- Timeline keys (stage 2): N new panel, Ctrl+K split, Delete/Backspace delete,
+- Timeline keys (stage 2): N new panel, Ctrl+K split, Delete/Backspace/X delete
+  (X like Delete everywhere Delete works: clips, gaps, words, ums, and the
+  canvas's selected pixels; Ollie),
   I / O loop range.
 - Edge drags grab EDGE_GRAB_PX (8) outside a clip and EDGE_GRAB_INSIDE_PX
   (16, at most a third of the clip) inside it; further in, a click selects

@@ -168,6 +168,18 @@ def steps():
     ps = sorted(panels.all_panels(sc), key=clips.start)
     h.check("Delete removes the selected clip and closes the gap (ripple)",
             len(ps) == 3 and span(ps[0]) == (1, 30), [span(p) for p in ps])
+    for s in clips.all_clips(sc):                     # X works the same (Ollie)
+        s.select = False
+    ps[0].select = True
+    h.key('X')
+    yield 0.3
+    sc = scene()
+    after_x = sorted(panels.all_panels(sc), key=clips.start)
+    h.check("X deletes the selected clip like Delete", len(after_x) == 2 and span(after_x[0])[0] == 1,
+            [span(p) for p in after_x])
+    h.key('Z', ctrl=True)
+    yield 0.5
+    sc = scene()
 
     # --- I / O set the loop range ---------------------------------------------------------
     sc.frame_current = 12

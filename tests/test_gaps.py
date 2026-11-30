@@ -72,6 +72,19 @@ def steps():
     sc = bpy.context.scene
     b = sc.sequence_editor.strips_all[b_name]
     h.check("one Ctrl+Z puts it back", clips.start(b) == b_was, clips.start(b))
+    h.move(reg.x + x, reg.y + y)                       # X closes a gap like Delete (Ollie)
+    yield 0.2
+    h.key('LEFTMOUSE')
+    yield 0.3
+    h.key('X')
+    yield 0.4
+    sc = bpy.context.scene
+    b = sc.sequence_editor.strips_all[b_name]
+    h.check("X closes a selected gap like Delete", clips.start(b) == b_was - width, (clips.start(b), b_was - width))
+    h.key('Z', ctrl=True)
+    yield 0.4
+    sc = bpy.context.scene
+    b = sc.sequence_editor.strips_all[b_name]
 
     # A track with no room: only the clicked track (and linked clips) close up.
     a = sc.sequence_editor.strips_all[a_name]
