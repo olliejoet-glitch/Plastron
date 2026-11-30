@@ -1036,6 +1036,14 @@ Plastron/
   Stuck on "Transcription waiting..." (Ollie, Windows): deps.available
   called find_spec("nvidia.cublas"), which RAISES (not None) when no nvidia
   package exists yet: now a missing parent reads as missing.
+  Failed / lost transcripts (Ollie: newer audio "still doesn't find the
+  ums"): a footage clip whose job failed (or was lost: the queue lives in
+  memory, Plastron closed) was a voice clip with no words, so Find skipped
+  it for good; and Transcribe Again on footage handed the worker the VIDEO
+  file (it reads WAVs only: always failed). Now every job's sound goes
+  through transcribe.write_wav (any sound, packed or not -> 16 kHz mono
+  WAV), and Find also re-queues voice clips with no words that aren't
+  waiting / running (ums.stuck; an empty transcript is "[]", never retried).
   Choosing which ums go (Ollie: "can I choose which ums I want to delete?"
   / "deselect some selected ums"): after Separate, Shift+click an um to
   drop it (and its picture) from the selection; the Ums Delete button and

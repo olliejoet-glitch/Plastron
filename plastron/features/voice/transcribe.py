@@ -61,18 +61,43 @@ def status():
     return _last_error[0]
 
 
+def pending(uid):
+    """Is this take waiting or being transcribed right now?"""
+    return _job["uid"] == uid or any(u == uid for u, _w in _queue)
+
+
+def write_wav(sound, path, rate=16000):
+    """Any sound (a recording, footage's sound, packed or not) as the 16 kHz
+    mono WAV the worker reads. False if it has no audio."""
+    import wave
+    import numpy as np
+    from ..audio import analysis
+    data = analysis.read(analysis.sound_path(sound), rate, keep=False)
+    if not len(data):
+        return False
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    pcm = (np.clip(data, -1, 1) * 32767).astype("<i2")
+    with wave.open(path, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes(pcm.tobytes())
+    return True
+
+
 def queue_again(take):
-    """Transcribe a take again (e.g. after a failure): its packed sound is
-    written out to a file for the worker."""
-    if take.sound is None:
+    """Transcribe a take again (e.g. after a failure). Its sound is written
+    out as a WAV first: footage's sound is a video file, which the worker
+    can't read (Transcribe Again on footage always failed)."""
+    if take.sound is None or pending(take.uid):
         return False
     path = os.path.join(bpy.app.tempdir, "plastron_recordings", take.uid + "_again.wav")
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    if take.sound.packed_file is not None:
-        with open(path, "wb") as f:
-            f.write(take.sound.packed_file.data)
-    else:
-        path = bpy.path.abspath(take.sound.filepath)
+    try:
+        if not write_wav(take.sound, path):
+            return False
+    except Exception as err:            # (a sound that can't be read)
+        _fail(take.uid, f"couldn't read its sound ({err})")
+        return False
     queue(take, path)
     return True
 

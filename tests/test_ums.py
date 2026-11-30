@@ -196,4 +196,58 @@ def steps():
             [(u[0].name, u[1]) for u in ums.find(sc)])
 
 
+    # A failed transcription (Ollie: newer audio "still doesn't find the
+    # ums"): Find used to skip that clip for good. Now Find tries it again.
+    sc = bpy.context.scene
+    third = os.path.join(folder, "third_talk.mp4")
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error",
+                    "-f", "lavfi", "-i", "testsrc=size=320x180:rate=24:duration=5",
+                    "-f", "lavfi", "-i", "sine=frequency=440:duration=5",
+                    "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", third], check=True)
+    end = max(clips.end(s) for s in clips.top_clips(sc))
+    third_name = next(s for s in media.place(sc, third, frame=end + 48) if s.type == 'SOUND').name
+    yield 0.3
+    for s in clips.top_clips(bpy.context.scene):
+        s.select = False
+    os.environ["PLASTRON_FAKE_FAIL"] = "out of memory"
+    with h.override('SEQUENCE_EDITOR'):
+        bpy.ops.plastron.ums(action='FIND')
+    for _ in range(200):
+        yield 0.1
+        if not transcribe.busy():
+            break
+    os.environ.pop("PLASTRON_FAKE_FAIL")
+    yield 0.3
+    clip = bpy.context.scene.sequence_editor.strips_all[third_name]
+    h.check("(its transcription failed)", takes.active_take(clip).status == 'FAILED')
+    os.environ["PLASTRON_FAKE_WORDS"] = "so um there"
+    with h.override('SEQUENCE_EDITOR'):
+        bpy.ops.plastron.ums(action='FIND')
+    for _ in range(200):
+        yield 0.1
+        if not transcribe.busy():
+            break
+    yield 0.3
+    sc = bpy.context.scene
+    clip = sc.sequence_editor.strips_all[third_name]
+    h.check("Find tries a failed clip again, then finds its um",
+            takes.active_take(clip).status == 'DONE' and any(u[0].name == third_name for u in ums.find(sc)),
+            (takes.active_take(clip).status, [(u[0].name, u[1]) for u in ums.find(sc)]))
+    # Transcribe Selected Again on footage (its sound is a video file: it always failed).
+    os.environ["PLASTRON_FAKE_WORDS"] = "uh one more um time"
+    for s in clips.top_clips(sc):
+        s.select = s.name == third_name
+    with h.override('SEQUENCE_EDITOR'):
+        bpy.ops.plastron.ums(action='AGAIN')
+    for _ in range(200):
+        yield 0.1
+        if not transcribe.busy():
+            break
+    yield 0.3
+    clip = bpy.context.scene.sequence_editor.strips_all[third_name]
+    got = [w for w, _s, _e in takes.words(takes.active_take(clip))]
+    h.check("Transcribe Selected Again works on footage sound", takes.active_take(clip).status == 'DONE'
+            and got == ["uh", "one", "more", "um", "time"], (takes.active_take(clip).status, got))
+
+
 h.run(steps())

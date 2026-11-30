@@ -213,32 +213,43 @@ def needs_transcript(strip):
 def transcribe_clip(scene, strip):
     """Give a sound clip (e.g. footage sound) a take of its own sound and
     queue it for the speech model. Its pieces (split copies) share it."""
-    from ..audio import analysis
-    rate = 16000
-    data = analysis.read(analysis.sound_path(strip.sound), rate, keep=False)
-    if not len(data):
-        return False
-    folder = os.path.join(bpy.app.tempdir, "plastron_recordings")
-    os.makedirs(folder, exist_ok=True)
     sound = strip.sound
     same = [s for s in clips.top_clips(scene) if needs_transcript(s) and s.sound == sound]
     take = None
+    path = None
     for s in same:
-        t = takes._add_take(s, sound, len(data) / rate)
+        t = takes._add_take(s, sound, 0.0)
         if take is None:
             take = t
+            path = os.path.join(bpy.app.tempdir, "plastron_recordings", take.uid + "_footage.wav")
+            if not transcribe.write_wav(sound, path):
+                s.plastron_voice.takes.remove(len(s.plastron_voice.takes) - 1)
+                return False
+            import wave as _wave
+            with _wave.open(path) as w:
+                take.duration = w.getnframes() / w.getframerate()
         else:
-            t.uid = take.uid                 # (one transcript for every piece of it)
+            t.uid, t.duration = take.uid, take.duration     # (one transcript for every piece of it)
         s.plastron_voice.active = len(s.plastron_voice.takes) - 1
-    path = os.path.join(folder, take.uid + "_footage.wav")
-    pcm = (np.clip(data, -1, 1) * 32767).astype("<i2")
-    with wave.open(path, "wb") as w:
-        w.setnchannels(1)
-        w.setsampwidth(2)
-        w.setframerate(rate)
-        w.writeframes(pcm.tobytes())
+    if take is None:
+        return False
     transcribe.queue(take, path)
     return True
+
+
+def stuck(scene):
+    """Voice clips with no words that aren't being transcribed: their job
+    failed, or Plastron closed before it finished. Find tries them again
+    (Ollie: newer audio "still doesn't find the ums": a failed transcript
+    made Find skip it for good). One per take."""
+    out, seen = [], set()
+    for s in clips.top_clips(scene):
+        take = takes.active_take(s) if takes.is_voice(s) and not s.get(MARK) else None
+        if take is None or take.uid in seen or take.words_json or transcribe.pending(take.uid):
+            continue
+        seen.add(take.uid)
+        out.append(take)
+    return out
 
 
 # --- operators ----------------------------------------------------------------------------
@@ -319,6 +330,7 @@ class PLASTRON_OT_ums(bpy.types.Operator):
             _state["show"] = True
             todo = untranscribed(scene)
             started = sum(1 for s in todo if needs_transcript(s) and transcribe_clip(scene, s))
+            started += sum(1 for take in stuck(scene) if transcribe.queue_again(take))
             _dirty()
             n = len(found(scene))
             msg = f"{n} um{'s' if n != 1 else ''} found" if n else "No ums found"
