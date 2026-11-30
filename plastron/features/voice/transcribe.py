@@ -104,55 +104,33 @@ def time_limit(wav):
     return max(TIMEOUT, seconds * 4 + 600)
 
 
-SETTING = "transcribe_model"
-
-
-def model_choice():
-    from ...core import user_settings
-    key = user_settings.get(SETTING, cfg.TRANSCRIBE_MODEL_DEFAULT)
-    return key if key in cfg.TRANSCRIBE_MODELS else cfg.TRANSCRIBE_MODEL_DEFAULT
-
-
 def packages():
-    """The packages transcription needs (on Windows also the GPU libraries)."""
-    return dict(cfg.PACKAGES, **(cfg.GPU_PACKAGES if sys.platform == "win32" else {}))
-
-
-_gpu = {"tried": False}
+    """The packages transcription needs."""
+    return dict(cfg.PACKAGES)
 
 
 def _ready():
-    """The packages are in place (installing them once, in the background).
-    The graphics-card libraries are tried once: if they can't be installed,
-    the speech model runs on the processor instead of waiting for ever."""
-    if not deps.ensure(cfg.PACKAGES, "transcription"):
-        return False
-    gpu = cfg.GPU_PACKAGES if sys.platform == "win32" else {}
-    if not gpu or not deps.missing(gpu):
-        return True
-    if deps.installing():
-        return False
-    if _gpu["tried"]:
-        return True                      # (tried and still missing: the processor it is)
-    _gpu["tried"] = True
-    deps.ensure(gpu, "graphics card support for transcription")
-    return False
+    """The packages are in place (installing them once, in the background)."""
+    return deps.ensure(cfg.PACKAGES, "transcription")
+
+
+def _threads():
+    return max(1, (os.cpu_count() or 2) - cfg.TRANSCRIBE_SPARE_CORES)
 
 
 def _start(uid, wav):
     out = wav + ".json"
     env = dict(os.environ)
     env["PYTHONPATH"] = deps.folder()
-    model = cfg.TRANSCRIBE_MODELS[model_choice()]
-    if cfg.UMS.get("second_pass") and model["second_pass"]:   # (listen again for ums Whisper left out)
+    if cfg.UMS.get("second_pass"):                     # (listen again for ums Whisper left out)
         env["PLASTRON_FILLERS"] = json.dumps(list(cfg.UMS["words"]))
-    env["PLASTRON_MODEL_SIZE"] = model["size"]
+    env["PLASTRON_THREADS"] = str(_threads())
     env.setdefault("HF_HOME", os.path.join(bpy.utils.user_resource('CONFIG'), "plastron_models"))
     python = deps.python()
     if python is None:
         _fail(uid, "Blender's Python wasn't found")
         return
-    args = [python, WORKER, wav, out, model["model"], cfg.TRANSCRIBE_PROMPT if model["prompt"] else ""]
+    args = [python, WORKER, wav, out, cfg.TRANSCRIBE_MODEL, cfg.TRANSCRIBE_PROMPT]
     if fake():
         args.append("--fake")
     for stale in (out, out + ".status"):
@@ -162,9 +140,12 @@ def _start(uid, wav):
     log = open(log_path(), "a", encoding="utf-8")
     log.write(f"\n--- {time.ctime()}  {' '.join(args[:4])}\n")
     log.flush()
-    flags = 0x08000000 if sys.platform == "win32" else 0      # no console window
+    # No console window, and a lower priority than Plastron (Ollie: Plastron
+    # was "quite slow when navigating" around a transcription).
+    flags = (0x08000000 | 0x00004000) if sys.platform == "win32" else 0   # NO_WINDOW | BELOW_NORMAL
+    nice = None if sys.platform == "win32" else (lambda: os.nice(10))
     _job.update(proc=subprocess.Popen(args, env=env, creationflags=flags, stdout=log,
-                                      stderr=subprocess.STDOUT),
+                                      stderr=subprocess.STDOUT, preexec_fn=nice),
                 uid=uid, wav=wav, out=out, started=time.monotonic(), log=log, limit=time_limit(wav))
     _set(uid, status='RUNNING')
 

@@ -29,8 +29,14 @@ def status(out_path, text):
         pass
 
 
+class FakeFailure(Exception):
+    pass
+
+
 def fake(path, out_path):
     status(out_path, "Transcribing...")
+    if os.environ.get("PLASTRON_FAKE_FAIL"):          # (tests: a transcription that fails)
+        raise FakeFailure(os.environ["PLASTRON_FAKE_FAIL"])
     with wave.open(path) as w:
         duration = w.getnframes() / w.getframerate()
     text = os.environ.get("PLASTRON_FAKE_WORDS", "one two three four five six seven eight")
@@ -71,44 +77,18 @@ def _model_cached(model_name):
     return os.path.isdir(hub) and any(model_name in d for d in os.listdir(hub))
 
 
-def _nvidia_dlls():
-    """Windows: put the pip-installed NVIDIA libraries (cuBLAS, cuDNN) where
-    the speech model's GPU code finds them."""
-    if sys.platform != "win32":
-        return
-    import glob
-    for base in list(sys.path):
-        for bin_dir in glob.glob(os.path.join(base, "nvidia", "*", "bin")):
-            try:
-                os.add_dll_directory(bin_dir)
-            except (OSError, AttributeError):
-                pass
-            os.environ["PATH"] = bin_dir + os.pathsep + os.environ.get("PATH", "")
-
-
 def load_model(model_name, out_path):
-    """The model on the NVIDIA card if it works there (much faster), else on
-    the processor. A one-second try catches missing GPU libraries."""
+    """The speech model on the processor (int8), on the threads Plastron
+    leaves it (PLASTRON_THREADS)."""
     from faster_whisper import WhisperModel
-    import numpy as np
-    if os.environ.get("PLASTRON_CPU_ONLY") is None:
-        _nvidia_dlls()
-        try:
-            model = WhisperModel(model_name, device="cuda", compute_type="float16")
-            list(model.transcribe(np.zeros(16000, np.float32), language="en")[0])
-            print("Speech model on the graphics card")
-            return model
-        except Exception as err:                 # (no NVIDIA card / libraries: the processor)
-            print("Speech model on the processor:", type(err).__name__, err)
-    status(out_path, "Loading the speech model (on the processor: slower)...")
-    return WhisperModel(model_name, device="cpu", compute_type="int8")
+    threads = int(os.environ.get("PLASTRON_THREADS") or 0)
+    return WhisperModel(model_name, device="cpu", compute_type="int8", cpu_threads=threads)
 
 
 def whisper(path, model_name, prompt, out_path):
     status(out_path, "Starting the transcriber...")
-    if not _model_cached(model_name.split("/")[-1]):
-        size = os.environ.get("PLASTRON_MODEL_SIZE", "a few hundred MB")
-        status(out_path, f"Getting the speech model (first time only, {size})...")
+    if not _model_cached(model_name):
+        status(out_path, "Getting the speech model (first time only, a few hundred MB)...")
     else:
         status(out_path, "Loading the speech model...")
     model = load_model(model_name, out_path)

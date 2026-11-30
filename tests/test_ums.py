@@ -133,15 +133,11 @@ def steps():
     h.check("fillers written [UM] / [UH] count as ums", ums.is_um("[UM]") and ums.is_um("[uh]") and not ums.is_um("[music]"))
     tr = h.module("features.voice.transcribe")
     cfg = h.module("config.voice")
-    h.check("Verbatim is the speech model at first",
-            tr.model_choice() == "VERBATIM" and bpy.context.window_manager.plastron_speech_model == "VERBATIM")
-    bpy.context.window_manager.plastron_speech_model = "STANDARD"
-    h.check("...the choice is remembered", h.module("core.user_settings").get("transcribe_model") == "STANDARD")
-    bpy.context.window_manager.plastron_speech_model = "VERBATIM"
+    h.check("one speech model again (Ollie: back to the first one, it found most ums): no model choice",
+            not hasattr(bpy.context.window_manager, "plastron_speech_model") and not hasattr(cfg, "TRANSCRIBE_MODELS"))
     started = []
     real_popen = tr.subprocess.Popen
-    tr.subprocess.Popen = lambda args, **kw: started.append((args, kw.get("env", {}))) or real_popen(
-        args, **kw)
+    tr.subprocess.Popen = lambda args, **kw: started.append((args, kw)) or real_popen(args, **kw)
     try:
         wav = os.path.join(bpy.app.tempdir, "model_check.wav")
         import wave as _wave
@@ -154,10 +150,14 @@ def steps():
         yield 1.0
     finally:
         tr.subprocess.Popen = real_popen
-    args, env = started[0] if started else ([], {})
-    h.check("a transcription job is given the Verbatim model, no um prompt, no second pass",
-            cfg.TRANSCRIBE_MODELS["VERBATIM"]["model"] in args and args[5] == ""
-            and "PLASTRON_FILLERS" not in env, (args[3:6], "PLASTRON_FILLERS" in env))
+    args, kw = started[0] if started else ([], {})
+    env = kw.get("env", {})
+    h.check("a transcription job: small.en with the um prompt and the second listen",
+            cfg.TRANSCRIBE_MODEL in args and args[4] == "small.en" and args[5] == cfg.TRANSCRIBE_PROMPT
+            and "PLASTRON_FILLERS" in env, (args[3:6], "PLASTRON_FILLERS" in env))
+    h.check("...at a lower priority than Plastron, on fewer cores (Plastron stays quick meanwhile)",
+            kw.get("preexec_fn") is not None and 1 <= int(env.get("PLASTRON_THREADS", 0)) <= max(1, os.cpu_count() - 1),
+            (kw.get("preexec_fn"), env.get("PLASTRON_THREADS")))
     captions = h.module("features.export.captions")
     h.check("captions leave [UM] out too", "[um]".strip(" ,.!?;:-…[]()") in h.module("config.export").CAPTION_FLUFFS)
 

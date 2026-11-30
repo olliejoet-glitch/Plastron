@@ -959,7 +959,7 @@ Plastron/
 - Packages (sounddevice, faster-whisper) install themselves into Blender's
   config folder (plastron_python/) in the background at the first start;
   the Whisper model ("small.en", config/voice.py) downloads at the first
-  transcription into plastron_models/. CPU int8. A prompt full of "um"s
+  transcription into plastron_models/. CPU int8, below Plastron's priority. A prompt full of "um"s
   keeps fluffs in the transcript. The header shows what the worker is doing
   (getting the model, %) and how long; its output goes to
   "<config>/plastron_transcribe.log". Jobs over 30 min are stopped.
@@ -1015,18 +1015,19 @@ Plastron/
   heard there become words (a long word gives up the part its filler took).
   Pure parts (filler_candidates, merge_fillers) tested in tests/test_um_pass.py;
   the real Whisper call only runs on Ollie's machine.
-  Then (Ollie: "still missing A LOT of ums"): a Speech Model choice in the
-  Ums pop-up (TRANSCRIBE_MODELS in config/voice.py, remembered in
-  user_settings "transcribe_model"): Verbatim (default) = CrisperWhisper
-  (nyrahealth/faster_CrisperWhisper: Whisper large retrained to keep every
-  filler, written [UM] / [UH], with accurate word timings; CC BY-NC 4.0,
-  Ollie: "just for my own youtube"; ~3 GB first time) without the um
-  prompt / second pass; Standard = small.en with them. The worker tries
-  the NVIDIA card first (float16; on Windows the pip NVIDIA cuBLAS / cuDNN
-  libraries, GPU_PACKAGES, are installed and their DLL folders added),
-  checked with a 1 s try, else the processor (int8). is_um / captions
-  accept bracketed fillers. Old clips need Transcribe Selected Again.
-  Untested here (Hugging Face blocked): only the plumbing is tested.
+  A Speech Model choice (Verbatim = CrisperWhisper, ~3 GB, on the NVIDIA
+  card via pip cuBLAS / cuDNN, else the processor) was tried and taken out
+  (Ollie: "get rid of the second transcription model, go back to what it
+  was at the start, it found most of the ums", and Plastron was "quite slow
+  when navigating after a failed transcription": a large model on the
+  processor takes every core, and Windows kept downloading the NVIDIA
+  libraries). One model again: small.en, int8 on the processor, with the um
+  prompt / hotwords / second listen / gap sounds. The worker runs at a lower
+  priority (Windows BELOW_NORMAL; nice 10 elsewhere) on all but
+  TRANSCRIBE_SPARE_CORES (2) cores (PLASTRON_THREADS -> cpu_threads).
+  Bracketed fillers ([UM]) still count as ums (old Verbatim transcripts).
+  tests/test_failed_transcript.py: a failed job (PLASTRON_FAKE_FAIL) leaves
+  nothing running and redraws stay as fast.
   Find transcribes first (Ollie: newly imported video "isn't finding ums":
   its sound had no transcript and Transcribe Selected was easy to miss):
   sound clips without a transcript (the selected ones, else every one but
@@ -1034,10 +1035,7 @@ Plastron/
   ums show when the job finishes (ums.untranscribed).
   Stuck on "Transcription waiting..." (Ollie, Windows): deps.available
   called find_spec("nvidia.cublas"), which RAISES (not None) when no nvidia
-  package exists yet, so the install never started and the guarded queue
-  retried for ever. Now: a missing parent reads as missing; the graphics-
-  card libraries (GPU_PACKAGES) are tried ONCE (transcribe._ready) and if
-  they still aren't there the job runs on the processor.
+  package exists yet: now a missing parent reads as missing.
   Choosing which ums go (Ollie: "can I choose which ums I want to delete?"
   / "deselect some selected ums"): after Separate, Shift+click an um to
   drop it (and its picture) from the selection; the Ums Delete button and

@@ -23,22 +23,5 @@ def steps():
     h.check("a dotted package whose parent isn't installed reads as missing (no error)", ok and got is False, got)
     h.check("...missing() lists it", deps.missing({"plastron_no_such_package.sub": "x"}) == ["x"])
 
-    # Windows, base packages there, the graphics-card ones won't install.
-    class FakeSys:
-        platform = "win32"
-    real = (tr.sys, deps.ensure, deps.missing, deps.installing)
-    calls = []
-    try:
-        tr.sys = FakeSys
-        deps.ensure = lambda pk, label: calls.append(label) or (pk is tr.cfg.PACKAGES)
-        deps.missing = lambda pk: list(pk.values())
-        deps.installing = lambda: False
-        tr._gpu["tried"] = False
-        first, second = tr._ready(), tr._ready()
-    finally:
-        tr.sys, deps.ensure, deps.missing, deps.installing = real
-    h.check("the graphics-card libraries are tried once, then transcription goes ahead without them",
-            first is False and second is True and sum("graphics" in c for c in calls) == 1, (first, second, calls))
-
 
 h.run(steps())
