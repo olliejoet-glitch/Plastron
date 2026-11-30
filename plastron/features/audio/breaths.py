@@ -158,13 +158,17 @@ def found(scene, among=None):
     if _cache["list"] is None:
         fps = scene.render.fps / scene.render.fps_base
         out = []
+        per_sound = {}                  # (each recording's breaths read once, not once per piece)
         for strip in clips.top_clips(scene):
             if strip.type != 'SOUND' or strip.get(MARK) or strip.sound is None or FOUND not in strip.sound:
                 continue
-            spans = _found_of(strip.sound)
+            got = per_sound.get(strip.sound.name)
+            if got is None:
+                spans = _found_of(strip.sound)
+                got = per_sound[strip.sound.name] = (spans, [x for x, _y in spans])
+            spans, starts = got
             s, e = clips.start(strip), clips.end(strip)
             a = (s - strip.content_start) / fps
-            starts = [x for x, _y in spans]
             for x, y in spans[max(0, bisect.bisect_left(starts, a) - 1):]:
                 f0, f1 = strip.content_start + x * fps, strip.content_start + y * fps
                 if f0 >= e:

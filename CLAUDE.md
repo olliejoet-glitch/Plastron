@@ -438,6 +438,14 @@ Plastron/
   Blender's strip.split already connects the right halves of connected
   clips (clips.link skips its slow connect operator then); ripple.delete
   removes clips in one Delete and closes every gap in one apply.
+- Per-piece work must be per RECORDING: ums.find went through every word
+  of the whole take and its sound for EACH piece after every edit while Ums
+  were shown (~3 s per edit for 10 min cut in 600 pieces; Ollie: "moving
+  clips has got really slow again" once Find worked on his footage). Now a
+  take's um spans are worked out once per transcript (ums._take_spans, by
+  uid + words_json) and each piece bisects into them (~0.005 s); breaths
+  read each recording's list once per rebuild. tests/test_perf_edits.py
+  (1262 clips) keeps it in check.
 - Placement rules run for every clip after every edit: a rule reading a
   whole channel must count it once per check (placement.round_token();
   Edit's footage_rule: ~4.5 s per cut with ~1200 clips before). ripple.split

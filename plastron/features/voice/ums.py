@@ -91,26 +91,61 @@ def _gap_spans(scene, strip, word_list):
     return [(max(0.0, a - pad), b + pad) for a, b in gap_sounds(env, word_list)]
 
 
+_take_spans = {}       # take uid -> (its words_json, [(start s, end s, word index or None)] by start, longest)
+
+
+def _spans_of(scene, strip, take):
+    """A recording's ums in its own seconds, worked out once per transcript
+    (Ollie: moving clips "got really slow again": every piece of a long
+    recording went through all of its words and its sound after every edit:
+    ~3 s per edit for 10 minutes cut in 600 pieces)."""
+    wj = take.words_json
+    kept = _take_spans.get(take.uid)
+    if kept is not None and kept[0] == wj:
+        return kept[1], kept[2]
+    word_list = takes.words(take)
+    spans = []
+    for i, (word, _s, _e) in enumerate(word_list):
+        if is_um(word):
+            spans.append((*transcript_bar.word_span(word_list, i, i), i))
+    if word_list:
+        spans += [(a, b, None) for a, b in _gap_spans(scene, strip, word_list)]
+    spans.sort()
+    longest = max((e - s for s, e, _i in spans), default=0.0)
+    _take_spans[take.uid] = (wj, spans, longest)
+    return spans, longest
+
+
 def find(scene):
     """[(strip, first frame, end frame, word index or None)] of every um in
     the clips: um words in the transcripts (their stretch with half the gap
     either side), and voiced sounds between words with no word of their own
     (index None), in timeline order."""
+    import bisect
     out = []
     fps = scene.render.fps / scene.render.fps_base
+    per_take = {}
     for strip in clips.top_clips(scene):
         if not takes.is_voice(strip) or strip.get(MARK):
             continue
-        word_list = takes.words(takes.active_take(strip))
-        spans = []
-        for i, (word, _s, _e) in enumerate(word_list):
-            if is_um(word):
-                spans.append((*transcript_bar.word_span(word_list, i, i), i))
-        if word_list:
-            spans += [(a, b, None) for a, b in _gap_spans(scene, strip, word_list)]
-        for s, e, i in spans:
-            f0 = max(clips.start(strip), round(strip.content_start + s * fps))
-            f1 = min(clips.end(strip), round(strip.content_start + e * fps))
+        take = takes.active_take(strip)
+        if take is None:
+            continue
+        got = per_take.get(take.uid)
+        if got is None:
+            spans, longest = _spans_of(scene, strip, take)
+            got = per_take[take.uid] = (spans, [sp[0] for sp in spans], longest)
+        spans, starts, longest = got
+        if not spans:
+            continue
+        cs, c0, c1 = strip.content_start, clips.start(strip), clips.end(strip)
+        lo, hi = (c0 - cs) / fps, (c1 - cs) / fps          # (what this piece shows, in the take's seconds)
+        k = bisect.bisect_left(starts, lo - longest)
+        while k < len(spans) and spans[k][0] < hi:
+            s, e, i = spans[k]
+            k += 1
+            f0 = max(c0, round(cs + s * fps))
+            f1 = min(c1, round(cs + e * fps))
             if f1 > f0:
                 out.append((strip, f0, f1, i))
     out.sort(key=lambda u: (u[1], u[0].channel))
