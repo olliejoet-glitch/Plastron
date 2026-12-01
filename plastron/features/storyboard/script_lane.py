@@ -27,6 +27,7 @@ import bpy
 from ...timeline import clips, events, ripple, tracks
 from ...timeline.placement import SCRIPT_BLOCK
 from . import panels
+from ...timeline import pause_prefetch as _stop_prefetch
 
 LANE_NAME = "Script"
 INDEX = "plastron_line_index"      # which script line (index in the text) a block is
@@ -63,6 +64,7 @@ def _label(text):
 def new_block(scene, start, end, line_index, text):
     track = lane(scene, create=True)
     sed = clips.editor(scene)
+    _stop_prefetch(scene)          # (Blender's frames-ahead thread off before the timeline changes)
     strip = sed.strips.new_effect(_label(text), 'TEXT', tracks.channel_of(scene, track),
                                   frame_start=start, length=max(1, end - start))
     strip.text = text

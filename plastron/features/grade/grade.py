@@ -9,6 +9,7 @@ import bpy
 from ...config import grade as cfg
 from ...core import presets
 from ...timeline import clips, events, tracks
+from ...timeline import pause_prefetch as _stop_prefetch
 
 KIND = "grades"
 EVERYTHING = "plastron_grade_all"
@@ -95,6 +96,7 @@ def everything_clip(scene, make=False):
     if clip is None and make:
         ch = tracks.channel_of(scene, grade_track(scene))
         end = max([clips.end(s) for s in clips.top_clips(scene)] + [scene.frame_start + 1])
+        _stop_prefetch(scene)          # (Blender's frames-ahead thread off before the timeline changes)
         clip = clips.editor(scene).strips.new_effect("Grade Everything", 'ADJUSTMENT', ch,
                                                      scene.frame_start, length=end - scene.frame_start)
         clip[EVERYTHING] = True

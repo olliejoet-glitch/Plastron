@@ -171,6 +171,8 @@ def apply(strip, frames, width, sig):
     t = strip.transform
     strip[STILL] = still
     strip[SCALE] = (t.scale_x, t.scale_y)
+    from ...timeline import pause_prefetch
+    pause_prefetch(strip.id_data)        # (the frames-ahead thread may be drawing this clip: Ollie's crash)
     start, end = clips.start(strip), clips.end(strip)
     els = strip.elements
     els[0].filename = frames[0]
@@ -187,6 +189,8 @@ def unbake(strip):
     """Back to its still picture (its frames stay on disk until a save tidies them)."""
     if not baked(strip):
         return False
+    from ...timeline import pause_prefetch
+    pause_prefetch(strip.id_data)        # (the frames-ahead thread may be drawing this clip: Ollie's crash)
     start, end = clips.start(strip), clips.end(strip)
     els = strip.elements
     while len(els) > 1:

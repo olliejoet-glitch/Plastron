@@ -42,6 +42,8 @@ def link_matching(scene, strips):
     import bisect
     with events.batch():
         strips = list(strips)
+        from . import pause_prefetch
+        pause_prefetch(scene)              # (the frames-ahead thread may be drawing these clips)
         clips.unlink_all(strips)
         cuts = sorted({f for s in strips for f in (clips.start(s), clips.end(s))})
         pieces = []

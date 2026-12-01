@@ -32,6 +32,7 @@ from ...core import presets
 from ...core.theme import _color
 from ...core.views import is_preview, typing
 from ...timeline import clips, events, tracks
+from ...timeline import pause_prefetch as _stop_prefetch
 
 MARK = "plastron_title"
 KIND = "titles"
@@ -145,6 +146,7 @@ def add(scene, frame=None, text=None):
     fps = scene.render.fps / scene.render.fps_base
     length = max(1, round(cfg.TITLE_SECONDS * fps))
     sed = clips.editor(scene)
+    _stop_prefetch(scene)          # (Blender's frames-ahead thread off before the timeline changes)
     strip = sed.strips.new_effect(name=text or cfg.TITLE_TEXT, type='TEXT', channel=_spare(scene),
                                   frame_start=frame, length=length)
     strip.text = text or cfg.TITLE_TEXT

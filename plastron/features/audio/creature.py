@@ -15,6 +15,7 @@ import numpy as np
 from ...config import audio as cfg
 from ...timeline import clips, events, ripple, tracks
 from . import analysis
+from ...timeline import pause_prefetch as _stop_prefetch
 
 RATE = 48000
 
@@ -63,6 +64,7 @@ def bake(scene, strip, name):
     sed = clips.editor(scene)
     spare = max([s.channel for s in sed.strips_all] + [len(tracks.all_tracks(scene))]) + 1
     s, e = clips.start(strip), clips.end(strip)
+    _stop_prefetch(scene)          # (Blender's frames-ahead thread off before the timeline changes)
     new = sed.strips.new_sound(f"{strip.name} ({name})", path, spare, int(round(strip.content_start)))
     new.sound.pack()                                       # (kept in the project, like voice takes)
     new.left_handle, new.right_handle = s, e

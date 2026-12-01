@@ -432,6 +432,14 @@ Plastron/
   Explorer: Plastron re-places drops and removed Blender's clips while the
   thread was reading them). Use timeline/ripple.remove (Blender's Delete;
   unlocks / disconnects first). tests/test_code_rules.py enforces it.
+- Not only removal: Python making / cutting / re-picturing a clip
+  (strips.new_*, strip.split, elements.append / pop) while the frames-ahead
+  thread draws it crashed Blender too (Ollie, Edit mode, slicing pasted
+  pictures and baked panels: EXCEPTION_ACCESS_VIOLATION in
+  seq::give_frame_index from seq_prefetch_frames). timeline.pause_prefetch
+  (use_prefetch off: Blender stops the thread right away; back on 0.2 s
+  after no drag runs) now comes first in every such function and in
+  clips.apply; tests/test_code_rules.py checks each such line has it before.
 - Many edits in a row (hundreds of cuts): wrap them in timeline/events.batch()
   so clips_changed / mix / tracks listeners run once at the end (Ollie's
   Separate on an hour of audio ran 10+ min: every listener after every cut).

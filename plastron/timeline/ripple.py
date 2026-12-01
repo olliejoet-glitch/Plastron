@@ -285,6 +285,8 @@ def split(scene, strips, frame):
 
 
 def _split(scene, strips, frame):
+    from . import pause_prefetch
+    pause_prefetch(scene)              # (its frames-ahead thread may be drawing these clips)
     before = set(clips.top_clips(scene))
     pairs = []
     for strip in clips.with_linked(strips, before):

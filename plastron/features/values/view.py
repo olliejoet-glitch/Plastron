@@ -13,6 +13,7 @@ import bpy
 from ...config import values as cfg
 from ...timeline import clips, events, ripple, tracks
 from . import groups
+from ...timeline import pause_prefetch as _stop_prefetch
 
 CLIP_GROUP = "Plastron Values"
 VIEW_GROUP = "Plastron Values (canvas)"
@@ -95,6 +96,7 @@ def show(scene, on):
         if clip is None:
             ch = tracks.channel_of(scene, _values_track(scene))
             end = max([clips.end(s) for s in clips.top_clips(scene)] + [scene.frame_start + 1])
+            _stop_prefetch(scene)          # (Blender's frames-ahead thread off before the timeline changes)
             clip = clips.editor(scene).strips.new_effect("Values View", 'ADJUSTMENT', ch, scene.frame_start,
                                                          length=end - scene.frame_start)
             clip[CLIP_KEY] = True

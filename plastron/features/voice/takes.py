@@ -15,6 +15,7 @@ import uuid
 import bpy
 
 from ...timeline import clips, events, ripple, tracks
+from ...timeline import pause_prefetch as _stop_prefetch
 
 STATUS = [('NONE', "Not transcribed", ""), ('WAITING', "Waiting", ""),
           ('RUNNING', "Transcribing", ""), ('DONE', "Done", ""), ('FAILED', "Failed", "")]
@@ -111,6 +112,7 @@ def new_clip(scene, track, frame, wav_path, duration):
         return "No room on this track at the playhead"
     start, length = room
     name = f"{tracks.name(scene, track)} {_next_number(scene)}"
+    _stop_prefetch(scene)          # (Blender's frames-ahead thread off before the timeline changes)
     strip = clips.editor(scene).strips.new_sound(name, wav_path, channel, start)
     if clips.end(strip) > start + length:
         strip.right_handle = start + length

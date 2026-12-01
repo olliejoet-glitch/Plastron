@@ -299,6 +299,8 @@ def apply(scene, changes):
     pending = {s: tuple(t) for s, t in changes.items() if differs(s, t)}
     if not pending:
         return
+    from . import pause_prefetch
+    pause_prefetch(scene)              # (Blender's frames-ahead thread off before clips move)
     # Where every clip is now, per channel, kept in step as clips move, in
     # start order: clips on a channel never overlap, so a free-check only
     # looks at the neighbours around the spot (was: every clip on the

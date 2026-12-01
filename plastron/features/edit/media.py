@@ -17,6 +17,7 @@ import bpy
 
 from ...config import edit as cfg
 from ...timeline import clips, events, ripple, tracks
+from ...timeline import pause_prefetch as _stop_prefetch
 
 MARK = "plastron_media"
 ADOPTED = "plastron_media_adopted"
@@ -166,6 +167,7 @@ def place(scene, path, frame=None, track=None):
     name = os.path.splitext(os.path.basename(path))[0]
     made = []
     if kind == 'MOVIE':
+        _stop_prefetch(scene)          # (Blender's frames-ahead thread off before the timeline changes)
         main = sed.strips.new_movie(name, path, spare, frame, fit_method='FIT')
         from . import frame_rate
         frame_rate.match_rate(scene, main)           # (a 30 fps video plays at real speed at 24 fps)
@@ -178,8 +180,10 @@ def place(scene, path, frame=None, track=None):
         except (RuntimeError, TypeError):
             pass                                     # (no sound in it)
     elif kind == 'SOUND':
+        _stop_prefetch(scene)          # (Blender's frames-ahead thread off before the timeline changes)
         main = sed.strips.new_sound(name, path, spare, frame)
     else:
+        _stop_prefetch(scene)          # (Blender's frames-ahead thread off before the timeline changes)
         main = sed.strips.new_image(name, path, spare, frame, fit_method='FIT')
         fps = scene.render.fps / scene.render.fps_base
         main.right_handle = frame + max(1, round(cfg.STILL_SECONDS * fps))

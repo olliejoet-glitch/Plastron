@@ -16,6 +16,7 @@ from ...core import handlers
 from ...layers import stack
 from ...timeline import clips, events, ripple, tracks
 from . import panel_cache
+from ...timeline import pause_prefetch as _stop_prefetch
 
 
 class PLASTRON_PG_panel(bpy.types.PropertyGroup):
@@ -59,6 +60,7 @@ def create(scene, channel, start, length):
     path = os.path.join(folder, panel_cache.file_name(uid))
     panel_cache.write_placeholder(path)
     name = f"Panel {_next_number(scene)}"
+    _stop_prefetch(scene)          # (Blender's frames-ahead thread off before the timeline changes)
     strip = clips.editor(scene).strips.new_image(name, path, channel, start, fit_method='FIT')
     strip.right_handle = start + length
     strip.plastron_panel.uid = uid

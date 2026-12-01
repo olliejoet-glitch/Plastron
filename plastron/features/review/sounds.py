@@ -17,6 +17,7 @@ from bpy_extras.io_utils import ImportHelper
 
 from ...config import review as cfg
 from ...timeline import clips, events, tracks
+from ...timeline import pause_prefetch as _stop_prefetch
 
 
 def folder():
@@ -68,6 +69,7 @@ def drop(scene, path, frame=None):
     # Blender), cut to the gap before the next sound, then moved onto the track.
     sed = clips.editor(scene)
     spare = max([s.channel for s in sed.strips_all] + [channel]) + 1
+    _stop_prefetch(scene)          # (Blender's frames-ahead thread off before the timeline changes)
     strip = sed.strips.new_sound(name, path, spare, frame)
     nxt = clips.next_after(scene, channel, frame + 1)
     if nxt is not None and clips.start(nxt) < clips.end(strip):

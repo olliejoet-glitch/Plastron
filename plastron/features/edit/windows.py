@@ -19,6 +19,7 @@ import numpy as np
 from ...config import edit as cfg
 from ...timeline import clips, events, ripple, tracks
 from . import media
+from ...timeline import pause_prefetch as _stop_prefetch
 
 OF = "plastron_window_of"          # on a window's scene: the scene it's shown in
 STYLE = "plastron_window_style"    # ...and its frame picture
@@ -185,6 +186,7 @@ def new_window(scene, style_path, frame=None, track=None):
     frame_track = tracks.add(ws, 'VIDEO', FRAME_TRACK)
     tracks.set_active(ws, content)
     sed_w = ws.sequence_editor
+    _stop_prefetch(scene)          # (Blender's frames-ahead thread off before the timeline changes)
     pic = sed_w.strips.new_image(os.path.splitext(os.path.basename(style_path))[0], style_path,
                                  tracks.channel_of(ws, frame_track), 1, fit_method='FIT')
     pic.right_handle = 1 + length
