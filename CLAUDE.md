@@ -1631,6 +1631,12 @@ Plastron/
   survives) and places it at the playhead like a media-bin picture
   (media.place: active video track, STILL_SECONDS, room made by ripple);
   else the attributes box. One undo step.
+  Pasting "stopped working" (Ollie, after Find Edges came in): clicking a
+  clip makes its track active, so after clicking a Find Edges / title clip
+  the picture was sent to the Effects / Titles track. Footage and pictures
+  never go on EFFECT_TRACKS (config/edit.py: Effects, Titles, Grade,
+  Values), even when active: media._pick_track falls back to a picture
+  track (the Video track, made if missing).
 - Titles (Ollie: "an add text tool", video titles): Text in the preview
   header / T over the timeline or preview adds a title at the playhead on a
   "Titles" video track (made on top if missing), TITLE_SECONDS long, styled

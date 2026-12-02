@@ -148,5 +148,31 @@ def steps():
     yield 0.5
     h.screenshot("edges_panel")
 
+    # A picture pasted while the Effects track is the active one (Ollie:
+    # pasting from the clipboard "stopped working": clicking the Find Edges
+    # clip made its track active, and the picture was sent there).
+    ip = h.module("features.canvas_edit.image_paste")
+    attrs = h.module("features.edit.attributes")
+    sc = bpy.context.scene
+    fx_track = tracks.track_of_channel(sc, halves[0].channel)
+    tracks.set_active(sc, fx_track)
+    sc.frame_current = clips.start(halves[0]) + 2
+    pic = np.zeros((90, 160, 4), np.float32)
+    pic[..., 1], pic[..., 3] = 1.0, 1.0
+    real = (ip.read_system, ip.sequence)
+    ip.read_system, ip.sequence = (lambda window=None: pic), (lambda: None)
+    try:
+        with h.override('SEQUENCE_EDITOR'):
+            got = attrs.paste_picture(bpy.context)
+    finally:
+        ip.read_system, ip.sequence = real
+    yield 0.3
+    sc = bpy.context.scene
+    placed = sc.sequence_editor.strips_all.get(got.name) if not isinstance(got, (str, type(None))) else None
+    where = tracks.name(sc, tracks.track_of_channel(sc, placed.channel)) if placed else got
+    h.check("a picture pasted while the Effects track is active goes on a video track for pictures, at the playhead",
+            placed is not None and where not in ("Effects", "Titles") and clips.start(placed) == sc.frame_current,
+            where)
+
 
 h.run(steps())

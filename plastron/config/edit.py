@@ -92,6 +92,13 @@ TITLE_CLICK_PX = 4                # a click on a title's text that moves less th
 # --- Find Edges (Ollie: "DaVinci has a find edges filter I can layer over
 # clips"): an effect clip over the clips below it (preview header: Find Edges).
 EDGES_TRACK = "Effects"           # its own video track (made on top if missing)
+
+# Tracks that only hold Plastron's own effect / title clips: footage and
+# pictures (dropped, added, pasted) never go on them, even when one is the
+# active track (Ollie: pasting a picture "stopped working": clicking a
+# Find Edges / title clip made its track active, and the picture was sent
+# there, where the effect clip left no room).
+EFFECT_TRACKS = ("Effects", "Titles", "Grade", "Values")
 EDGES_SECONDS = 5.0               # length when nothing is selected
 # Looks (the Clip panel's Style buttons): background (a colour, or the
 # picture itself: "picture"), line colour (linear RGBA), how much the lines

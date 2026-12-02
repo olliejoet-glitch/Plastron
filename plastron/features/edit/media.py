@@ -114,7 +114,11 @@ def _pick_track(scene, track, kind):
     want = 'AUDIO' if kind == 'SOUND' else 'VIDEO'
 
     def fits(t):
-        return t is not None and t.kind == want and (want == 'AUDIO' or not _holds(scene, t, is_panel))
+        if t is None or t.kind != want:
+            return False
+        if want == 'AUDIO':
+            return True
+        return tracks.name(scene, t) not in cfg.EFFECT_TRACKS and not _holds(scene, t, is_panel)
 
     for t in (track, tracks.active(scene)):
         if fits(t):
