@@ -259,7 +259,8 @@ Plastron/
 │  │                         windows (info windows: a clip with its own timeline in a UI frame),
 │  │                         shorts (Shorts reframing: 9:16 box per shot, the Shorts render),
 │  │                         attributes (copy / paste clip attributes, Ctrl+C / Ctrl+V),
-│  │                         titles (text over the picture: typed in the preview, styles, box)
+│  │                         titles (text over the picture: typed in the preview, styles, box),
+│  │                         edges (Find Edges effect clip over clips)
 │  │  └─ audio/              Audio mode: analysis (numpy: LUFS, envelope, beats), loudness
 │  │                         (Normalise), duck (auto-ducking), beats (markers), breaths
 │  │                         (breath detector + remover), level (Level Voice), creature (voice stacks), fit (music fitting),
@@ -1668,6 +1669,20 @@ Plastron/
   wrap width (anchored side stays; centre-anchored: both move), corners
   size the text, inside moves it. Blender's own background box (use_box)
   still hugs the words, not the wrap width.
+- Find Edges (Ollie: "DaVinci has a find edges filter I can layer over
+  clips"; not built before): preview header "Find Edges" adds an
+  Adjustment clip on an "Effects" video track (made on top if missing,
+  EDGES_TRACK in config/edit.py) over the selected picture clips' span
+  (else the top picture clip at the playhead, else EDGES_SECONDS), with a
+  Compositor modifier running its OWN node group ".PLASTRON Find Edges"
+  (features/edit/edges.py): Filter node (Sobel / Prewitt / Kirsch /
+  Laplace...) -> brightness x Strength (clamped) = the lines' mask; lines in
+  a colour over a background (flat "paper" colour, or the picture: Picture
+  Behind), mixed with the picture by Amount. Styles Ink (dark on paper) /
+  Glow (light on black) / Over (lines over the picture) (EDGES_STYLES).
+  The Clip panel edits the nodes' sockets directly (no copies to sync); a
+  split / Alt+dragged copy gets its own group (clip_split /
+  clip_duplicated). Renders and exports like any modifier; nothing per frame.
 - Info windows (Ollie: "little info windows using this UI ... a nested
   timeline ... clips that auto-crop to the UI"): Window (preview header)
   picks a style (presets/windows/*.png + your own folder plastron_windows/:

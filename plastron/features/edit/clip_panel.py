@@ -111,6 +111,9 @@ class PLASTRON_PT_clip(bpy.types.Panel):
         from .titles import is_title, draw_panel
         if is_title(strip):
             draw_panel(layout, context, strip)
+        from .edges import is_edges, draw_panel as draw_edges
+        if is_edges(strip):
+            draw_edges(layout, context, strip)
         from .windows import is_window_clip
         if is_window_clip(strip):
             layout.operator("plastron.window_toggle", text="Edit Inside (Tab)", icon='WINDOW')

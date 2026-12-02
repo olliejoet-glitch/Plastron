@@ -84,3 +84,16 @@ TITLE_BOX = {                     # the move / size box around a selected title 
     "color": "orange", "alpha": 0.9, "handle_px": 7, "grab_px": 10, "margin_px": 6,
 }
 TITLE_CLICK_PX = 4                # a click on a title's text that moves less than this types instead of moving
+
+# --- Find Edges (Ollie: "DaVinci has a find edges filter I can layer over
+# clips"): an effect clip over the clips below it (preview header: Find Edges).
+EDGES_TRACK = "Effects"           # its own video track (made on top if missing)
+EDGES_SECONDS = 5.0               # length when nothing is selected
+# Looks (the Clip panel's Style buttons): background (a colour, or the
+# picture itself), line colour (linear RGBA).
+EDGES_STYLES = {
+    "INK":   {"label": "Ink",   "picture": 0.0, "background": (0.89, 0.86, 0.80, 1.0), "lines": (0.0, 0.0, 0.0, 1.0)},
+    "GLOW":  {"label": "Glow",  "picture": 0.0, "background": (0.0, 0.0, 0.0, 1.0), "lines": (1.0, 1.0, 1.0, 1.0)},
+    "OVER":  {"label": "Over",  "picture": 1.0, "background": (0.0, 0.0, 0.0, 1.0), "lines": (0.0, 0.0, 0.0, 1.0)},
+}
+EDGES_DEFAULT = {"style": "INK", "method": "Sobel", "strength": 1.5, "amount": 1.0}

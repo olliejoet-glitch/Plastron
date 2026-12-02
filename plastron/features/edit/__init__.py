@@ -12,11 +12,12 @@
     shorts      Shorts reframing (a 9:16 box per shot; the Shorts export)
     titles      text over the picture (Text / T): typed in the preview, styles, move / size box
     attributes  copy / paste clip attributes (Ctrl+C / Ctrl+V: position, size, grade...)
+    edges       Find Edges: an effect clip turning the picture under it into its edges
 """
 
-from . import attributes, bin, titles, clip_panel, frame_box, frame_rate, media, playback_meter, proxies, shorts, windows
+from . import attributes, bin, edges, titles, clip_panel, frame_box, frame_rate, media, playback_meter, proxies, shorts, windows
 
-_MODULES = (media, proxies, playback_meter, bin, clip_panel, frame_rate, frame_box, windows, shorts, attributes, titles)
+_MODULES = (media, proxies, playback_meter, bin, clip_panel, frame_rate, frame_box, windows, shorts, attributes, titles, edges)
 
 
 def register():
