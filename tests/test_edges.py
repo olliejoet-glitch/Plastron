@@ -20,6 +20,9 @@ modes = h.module("core.modes")
 def render(path):
     with h.override('SEQUENCE_EDITOR'):
         animatic.still(bpy.context, path, (320, 180))
+    import shutil                                   # (kept to look at: tests/output/edges_<name>.png)
+    shutil.copy(path, os.path.join(os.environ.get("PLASTRON_TEST_OUTPUT", folder := os.path.dirname(path)),
+                                   "edges_" + os.path.basename(path)))
     img = bpy.data.images.load(path)
     try:
         px = np.empty(img.size[0] * img.size[1] * 4, np.float32)
@@ -81,6 +84,50 @@ def steps():
     none = render(os.path.join(folder, "none.png"))
     h.check("Amount 0: the picture untouched", np.abs(none - before).max() < 0.03, float(np.abs(none - before).max()))
     edges._sock(tree.nodes["Amount"].inputs, "Factor_Float").default_value = 1.0
+    # Colour (Ollie: "it inherits some of the colour from below"): lines in the picture's colours.
+    with h.override('SEQUENCE_EDITOR'):
+        bpy.ops.plastron.edges_style(style="COLOUR")
+    col = render(os.path.join(folder, "colour.png"))
+    lit = col.mean(axis=2) > 0.25
+    sat = (col.max(axis=2) - col.min(axis=2))[lit]
+    h.check("Colour: the lines take the picture's colours", lit.mean() > 0.01 and float(np.median(sat)) > 0.15,
+            (float(lit.mean()), float(np.median(sat)) if lit.any() else None))
+    # Lines in a colour of your own (red).
+    fx = bpy.context.scene.sequence_editor.strips_all[fx.name]
+    tree = edges.nodes(fx)
+    edges._sock(tree.nodes["Line Colour"].inputs, "Factor_Float").default_value = 0.0
+    edges._sock(tree.nodes["Line Colour"].inputs, "A_Color").default_value = (1.0, 0.0, 0.0, 1.0)
+    fx.invalidate_cache('COMPOSITE')
+    red = render(os.path.join(folder, "red.png"))
+    lit = red.max(axis=2) > 0.3
+    h.check("...or a line colour of your own (red lines)", lit.mean() > 0.01
+            and float(np.median(red[lit][:, 0] - red[lit][:, 1])) > 0.3, float(lit.mean()))
+    # Layer modes: Over = dark lines multiplied onto the picture, its colours kept.
+    with h.override('SEQUENCE_EDITOR'):
+        bpy.ops.plastron.edges_style(style="OVER")
+    fx = bpy.context.scene.sequence_editor.strips_all[fx.name]
+    over = render(os.path.join(folder, "over.png"))
+    same = (np.abs(over - before).max(axis=2) < 0.05).mean()
+    darker = (over.mean(axis=2) < before.mean(axis=2) - 0.2).mean()
+    h.check("Over: layer mode Multiply: the picture stays, darkened along its edges",
+            fx.blend_type == 'MULTIPLY' and same > 0.5 and darker > 0.005, (fx.blend_type, float(same), float(darker)))
+    with h.override('SEQUENCE_EDITOR'):
+        bpy.ops.plastron.edges_style(style="GLOW")
+    fx = bpy.context.scene.sequence_editor.strips_all[fx.name]
+    fx.blend_type = 'SCREEN'
+    screen = render(os.path.join(folder, "screen.png"))
+    h.check("layer mode Screen: light lines over the picture (it shows through)",
+            (np.abs(screen - before).max(axis=2) < 0.05).mean() > 0.5
+            and (screen.mean(axis=2) > before.mean(axis=2) + 0.2).mean() > 0.005)
+    fx.blend_type = 'REPLACE'
+    # A Find Edges clip made before Colour from Picture existed gets it.
+    tree = edges.nodes(fx)
+    lc = tree.nodes["Line Colour"]
+    tree.links.new(next(x for x in tree.nodes if x.bl_idname == "NodeGroupInput").outputs[0],
+                   edges._sock(tree.nodes["Lines"].inputs, "B_Color"))
+    tree.nodes.remove(lc)
+    h.check("an older Find Edges clip gets Colour from Picture when its look is opened",
+            "Line Colour" in edges.nodes(fx).nodes)
     # A split clip gets its own look.
     ripple.split(sc, [fx], clips.start(fx) + 5)
     yield 0.3

@@ -94,10 +94,19 @@ TITLE_CLICK_PX = 4                # a click on a title's text that moves less th
 EDGES_TRACK = "Effects"           # its own video track (made on top if missing)
 EDGES_SECONDS = 5.0               # length when nothing is selected
 # Looks (the Clip panel's Style buttons): background (a colour, or the
-# picture itself), line colour (linear RGBA).
+# picture itself: "picture"), line colour (linear RGBA), how much the lines
+# take the picture's own colour ("from_picture", Ollie: "it inherits some of
+# the colour from below"), and the clip's layer mode (Blender's blend_type:
+# REPLACE, MULTIPLY, SCREEN, OVERLAY, SOFT_LIGHT, COLOR... as Resolve's
+# composite modes).
 EDGES_STYLES = {
-    "INK":   {"label": "Ink",   "picture": 0.0, "background": (0.89, 0.86, 0.80, 1.0), "lines": (0.0, 0.0, 0.0, 1.0)},
-    "GLOW":  {"label": "Glow",  "picture": 0.0, "background": (0.0, 0.0, 0.0, 1.0), "lines": (1.0, 1.0, 1.0, 1.0)},
-    "OVER":  {"label": "Over",  "picture": 1.0, "background": (0.0, 0.0, 0.0, 1.0), "lines": (0.0, 0.0, 0.0, 1.0)},
+    "INK":    {"label": "Ink",    "picture": 0.0, "background": (0.89, 0.86, 0.80, 1.0),
+               "lines": (0.0, 0.0, 0.0, 1.0), "from_picture": 0.0, "mode": 'REPLACE'},
+    "GLOW":   {"label": "Glow",   "picture": 0.0, "background": (0.0, 0.0, 0.0, 1.0),
+               "lines": (1.0, 1.0, 1.0, 1.0), "from_picture": 0.0, "mode": 'REPLACE'},
+    "COLOUR": {"label": "Colour", "picture": 0.0, "background": (0.0, 0.0, 0.0, 1.0),
+               "lines": (1.0, 1.0, 1.0, 1.0), "from_picture": 1.0, "mode": 'REPLACE'},
+    "OVER":   {"label": "Over",   "picture": 0.0, "background": (1.0, 1.0, 1.0, 1.0),
+               "lines": (0.0, 0.0, 0.0, 1.0), "from_picture": 0.0, "mode": 'MULTIPLY'},
 }
 EDGES_DEFAULT = {"style": "INK", "method": "Sobel", "strength": 1.5, "amount": 1.0}

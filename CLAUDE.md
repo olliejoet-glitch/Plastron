@@ -1685,7 +1685,15 @@ Plastron/
   Laplace...) -> brightness x Strength (clamped) = the lines' mask; lines in
   a colour over a background (flat "paper" colour, or the picture: Picture
   Behind), mixed with the picture by Amount. Styles Ink (dark on paper) /
-  Glow (light on black) / Over (lines over the picture) (EDGES_STYLES).
+  Glow (light on black) / Colour (lines in the picture's own colours on
+  black) / Over (dark lines MULTIPLIED onto the picture) (EDGES_STYLES).
+  Like Resolve (Ollie: "I can set layer modes for the effect layer, and it
+  also inherits some of the colour from below", "and the colour of the
+  lines"): Layer Mode = the clip's blend_type (Blender has Resolve's
+  composite modes: Multiply, Screen, Overlay, Soft Light, Colour...; a
+  style sets it), Lines = the line colour, Colour from Picture = how much
+  the lines take the picture's colour instead (a "Line Colour" Mix node,
+  added to older groups when their look is opened: edges.nodes).
   The Clip panel edits the nodes' sockets directly (no copies to sync); a
   split / Alt+dragged copy gets its own group (clip_split /
   clip_duplicated). Renders and exports like any modifier; nothing per frame.

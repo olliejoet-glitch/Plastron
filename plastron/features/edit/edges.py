@@ -61,6 +61,7 @@ def new_group():
     strength.operation = 'MULTIPLY'
     strength.use_clamp = True
     back, lines, amount = _mix(tree, "Background"), _mix(tree, "Lines"), _mix(tree, "Amount")
+    _add_line_colour(tree)
     L = tree.links.new
     L(gi.outputs[0], filt.inputs["Image"])
     L(filt.outputs[0], bw.inputs[0])
@@ -79,18 +80,40 @@ def new_group():
     return tree
 
 
+def _add_line_colour(tree):
+    """The lines' colour: the chosen colour mixed with the picture's own
+    ("Colour from Picture"). Also added to groups made before it existed."""
+    n = tree.nodes
+    if "Line Colour" in n:
+        return n["Line Colour"]
+    mix = _mix(tree, "Line Colour")
+    lines_b = _sock(n["Lines"].inputs, "B_Color")
+    _sock(mix.inputs, "A_Color").default_value = tuple(lines_b.default_value)
+    _sock(mix.inputs, "Factor_Float").default_value = 0.0
+    gi = next(x for x in n if x.bl_idname == "NodeGroupInput")
+    tree.links.new(gi.outputs[0], _sock(mix.inputs, "B_Color"))
+    tree.links.new(_sock(mix.outputs, "Result_Color"), lines_b)
+    return mix
+
+
 def nodes(strip):
-    """The clip's node group (None if it lost it)."""
+    """The clip's node group (None if it lost it); older groups get the newer nodes."""
     mod = next((m for m in strip.modifiers if m.type == 'COMPOSITOR'), None) if strip else None
-    return mod.node_group if mod is not None else None
+    tree = mod.node_group if mod is not None else None
+    if tree is not None and "Line Colour" not in tree.nodes and "Lines" in tree.nodes:
+        _add_line_colour(tree)
+    return tree
 
 
-def set_style(tree, key):
+def set_style(tree, key, strip=None):
     style = cfg.EDGES_STYLES[key]
     n = tree.nodes
     _sock(n["Background"].inputs, "Factor_Float").default_value = style["picture"]
     _sock(n["Background"].inputs, "A_Color").default_value = style["background"]
-    _sock(n["Lines"].inputs, "B_Color").default_value = style["lines"]
+    _sock(n["Line Colour"].inputs, "A_Color").default_value = style["lines"]
+    _sock(n["Line Colour"].inputs, "Factor_Float").default_value = style["from_picture"]
+    if strip is not None:
+        strip.blend_type = style["mode"]
 
 
 def span_for(scene):
@@ -122,6 +145,7 @@ def add(scene):
     strip[MARK] = True
     mod = strip.modifiers.new("Find Edges", 'COMPOSITOR')
     mod.node_group = new_group()
+    strip.blend_type = cfg.EDGES_STYLES[cfg.EDGES_DEFAULT["style"]]["mode"]
     with events.batch():
         if not _fit(scene, strip, tracks.channel_of(scene, track), start):
             from ...timeline import ripple
@@ -173,7 +197,7 @@ class PLASTRON_OT_edges_style(bpy.types.Operator):
         tree = nodes(sed.active_strip) if sed and is_edges(sed.active_strip) else None
         if tree is None or self.style not in cfg.EDGES_STYLES:
             return {'CANCELLED'}
-        set_style(tree, self.style)
+        set_style(tree, self.style, sed.active_strip)
         sed.active_strip.invalidate_cache('COMPOSITE')
         return {'FINISHED'}
 
@@ -192,12 +216,15 @@ def draw_panel(layout, context, strip):
     row = box.row(align=True)
     for key, style in cfg.EDGES_STYLES.items():
         row.operator("plastron.edges_style", text=style["label"]).style = key
+    box.prop(strip, "blend_type", text="Layer Mode")
     row = box.row(align=True)
-    row.prop(_sock(n["Lines"].inputs, "B_Color"), "default_value", text="Lines")
+    row.prop(_sock(n["Line Colour"].inputs, "A_Color"), "default_value", text="Lines")
     sub = row.row(align=True)
     picture = _sock(n["Background"].inputs, "Factor_Float")
     sub.active = picture.default_value < 0.999
     sub.prop(_sock(n["Background"].inputs, "A_Color"), "default_value", text="Paper")
+    box.prop(_sock(n["Line Colour"].inputs, "Factor_Float"), "default_value", text="Colour from Picture",
+             slider=True)
     box.prop(picture, "default_value", text="Picture Behind", slider=True)
     box.prop(_sock(n["Amount"].inputs, "Factor_Float"), "default_value", text="Amount", slider=True)
 
