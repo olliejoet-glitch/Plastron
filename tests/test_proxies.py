@@ -43,6 +43,22 @@ def steps():
     h.check("...and then counts as having one", not proxies.missing(video))
     h.check("...plays from it in the preview", video.use_proxy and video.proxy.build_50)
     h.check("...and the notice goes", proxies.building(sc) == 0, proxies.building(sc))
+    cfg = h.module("config.edit")
+    h.check("...made at the higher quality (Ollie: the preview looked lower-res than the original)",
+            video.proxy.quality == cfg.PROXY_QUALITY >= 85, video.proxy.quality)
+    # Copies made before at Blender's quality 50 are made again.
+    video.proxy.quality = 50
+    before = os.path.getmtime(files[0])
+    h.check("(a clip with older, lower-quality copies counts as stale)", proxies.stale(video))
+    started = proxies.build(sc, [video])
+    for _ in range(300):
+        yield 0.1
+        if os.path.exists(files[0]) and os.path.getmtime(files[0]) > before:
+            break
+    yield 0.5
+    h.check("...its copies are made again at the higher quality",
+            started == 1 and video.proxy.quality == cfg.PROXY_QUALITY and os.path.getmtime(files[0]) > before,
+            (started, video.proxy.quality, os.path.getmtime(files[0]) - before))
 
     meter = h.module("features.edit.playback_meter")
     sc.frame_current = 100

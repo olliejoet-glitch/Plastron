@@ -146,6 +146,7 @@ def _proxies(strip):
     if strip.type != 'MOVIE' or cfg.PREVIEW_SIZE == 'SCENE':
         return
     strip.use_proxy = True
+    strip.proxy.quality = cfg.PROXY_QUALITY
     for attr in ("build_25", "build_50", "build_75", "build_100"):
         setattr(strip.proxy, attr, attr in cfg.PROXY_BUILD)
 

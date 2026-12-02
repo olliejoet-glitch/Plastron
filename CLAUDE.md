@@ -1563,7 +1563,13 @@ Plastron/
   'INVOKE_DEFAULT': a background job writing proxy_50_part.avi, renamed
   when done; EXEC from Python builds them right there, freezing Plastron
   for a big file) for placed footage and, 1.5 s after a project opens, for
-  any footage missing them. Playback meter (Ollie: "still low fps, and
+  any footage missing them. Their JPEG quality is PROXY_QUALITY (90; Blender's
+  50 looked blocky and soft next to the original: Ollie, "the resolution of
+  the clip appears to be lower than the original"); copies made at a lower
+  quality are made again (proxies.stale, use_overwrite) when a project
+  opens. The preview header's size menu (50 % = the half-size copies;
+  100 % = full size, heavier to play) is Blender's proxy_render_size.
+  Playback meter (Ollie: "still low fps, and
   janky"): the video preview header shows "Making preview copies (n)..."
   while they build and, while playing, the frames really drawn per second
   ("18 / 24 fps", red under PLAYBACK_WARN of the rate; a PREVIEW draw

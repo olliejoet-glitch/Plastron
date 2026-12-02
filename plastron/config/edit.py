@@ -22,6 +22,10 @@ STILL_SECONDS = 5.0
 # the project's own preview size.
 PREVIEW_SIZE = 'PROXY_50'
 PROXY_BUILD = ("build_50",)          # which copies are made (build_25 / 50 / 75 / 100)
+# Their JPEG quality (1-100). Blender's 50 made the preview blocky and soft
+# next to the original (Ollie: "the resolution of the clip appears to be
+# lower than the original"); copies made at a lower quality are made again.
+PROXY_QUALITY = 90
 
 # Where the media bin starts (the first time): the project's folder once
 # saved, else the first of these that exists ("~" = your home folder).

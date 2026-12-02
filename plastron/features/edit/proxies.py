@@ -36,6 +36,12 @@ def missing(strip):
             and not all(os.path.exists(p) for p in proxy_files(strip)))
 
 
+def stale(strip):
+    """Copies made at a lower quality than PROXY_QUALITY (made again)."""
+    return (strip.type == 'MOVIE' and strip.use_proxy and cfg.PREVIEW_SIZE != 'SCENE'
+            and strip.proxy.quality < cfg.PROXY_QUALITY and os.path.exists(bpy.path.abspath(strip.filepath)))
+
+
 _building = set()        # (scene name, clip name) whose copies are being made
 
 
@@ -54,10 +60,14 @@ def building(scene):
 def build(scene, strips):
     """Have Blender make the preview copies of these clips (in the
     background). Returns how many were started."""
-    todo = [s for s in strips if missing(s)]
+    todo = [s for s in strips if missing(s) or stale(s)]
     over = ripple._timeline_override()
     if not todo or over is None:
         return 0
+    for s in todo:
+        if s.proxy.quality < cfg.PROXY_QUALITY:
+            s.proxy.quality = cfg.PROXY_QUALITY
+            s.proxy.use_overwrite = True           # (the old, blockier copies are replaced)
     sed = clips.editor(scene)
     was = {s: s.select for s in sed.strips_all}
     for s in was:
