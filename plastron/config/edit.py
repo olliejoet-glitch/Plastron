@@ -21,7 +21,12 @@ STILL_SECONDS = 5.0
 # (made in the background when a video is added: lighter for 4K), 'SCENE' =
 # the project's own preview size.
 PREVIEW_SIZE = 'PROXY_50'
-PROXY_BUILD = ("build_50",)          # which copies are made (build_25 / 50 / 75 / 100)
+PROXY_BUILD = ("build_25", "build_50")   # which copies are made (build_25 / 50 / 75 / 100)
+# The preview header's size menu: (Blender's proxy_render_size, label).
+# A size with copies (PROXY_BUILD) plays from them; Ollie: 25 % "crashing
+# plastron, especially at 1.5x": there were no 25 % copies, so Blender
+# decoded his 4K footage at every frame. PROXY_100 = the original.
+PREVIEW_SIZES = (("PROXY_25", "25%"), ("PROXY_50", "50%"), ("PROXY_100", "Full size"))
 # Their JPEG quality (1-100). Blender's 50 made the preview blocky and soft
 # next to the original (Ollie: "the resolution of the clip appears to be
 # lower than the original"); copies made at a lower quality are made again.

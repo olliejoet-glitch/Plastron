@@ -6,6 +6,7 @@ from ..core import hidden_ui
 _sections = []     # draw(layout, context) functions from features
 _prefixes = []     # ...drawn first (both headers); True = draw nothing else in the timeline's
 _preview = []      # ...in the video preview's header
+SIZE_DRAW = []     # draws the preview size menu instead of Blender's (features/edit/proxies)
 
 
 def add_section(func):
@@ -38,7 +39,11 @@ def draw_preview(layout, context):
         layout.separator(type='LINE')
         func(layout, context)
     layout.separator_spacer()
-    layout.prop(context.space_data, "proxy_render_size", text="")
+    if SIZE_DRAW:
+        for func in SIZE_DRAW:
+            func(layout, context)
+    else:
+        layout.prop(context.space_data, "proxy_render_size", text="")
     layout.operator("sequencer.view_all_preview", text="", icon='ZOOM_ALL')
 
 
