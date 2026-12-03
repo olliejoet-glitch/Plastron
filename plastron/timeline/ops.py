@@ -61,7 +61,7 @@ class PLASTRON_OT_track_header_click(bpy.types.Operator):
 
     def _set_volume(self, x):
         x0, _y0, x1, _y1 = self.rect
-        self.track.volume = max(0.0, min(2.0, (x - x0) / (x1 - x0) * 2.0))
+        self.track.volume = round(track_headers.bar_to_volume((x - x0) / (x1 - x0)), 2)
 
     def modal(self, context, event):
         if event.type == 'MOUSEMOVE':

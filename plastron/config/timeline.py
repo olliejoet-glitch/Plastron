@@ -63,6 +63,12 @@ HEADER_WIDGETS = [
 ]
 HEADER_TOGGLE_PX = 18         # toggle button size
 HEADER_VOLUME_PX = 54         # volume bar width
+# Volume limits (Ollie: "200% is still too quiet"). 8.0 = 800 % (+18 dB).
+TRACK_VOLUME_MAX = 8.0        # track volume (header bar, Sound panel Mix)
+CLIP_VOLUME_MAX = 8.0         # clip volume (Clip panel, timeline header; Normalise goes this high)
+# The header's volume bar is curved so 100 % sits at VOLUME_BAR_MIDDLE of
+# its width and TRACK_VOLUME_MAX at the right end (fine control around 100 %).
+VOLUME_BAR_MIDDLE = 0.5
 HEADER_GAP_PX = 4
 HEADER_NATIVE_BUTTONS_PX = 44  # room Blender's mute + lock buttons take at the right
 

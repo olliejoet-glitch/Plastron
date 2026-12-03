@@ -218,8 +218,19 @@ def steps():
     quarter = (region.x + x0 + (x1 - x0) * 0.25, pos[1])
     yield from h.drag(left, quarter)
     yield 0.2
-    h.check("dragging the volume bar sets the track volume (bar = 0-200 %)",
-            abs(track("Voice").volume - 0.5) < 0.08, track("Voice").volume)
+    th = h.module("timeline.track_headers")
+    h.check("dragging the volume bar sets the track volume (curved bar: 100 % in the middle)",
+            abs(track("Voice").volume - th.bar_to_volume(0.25)) < 0.03, track("Voice").volume)
+    tcfg = h.module("config.timeline")
+    h.check("...the bar's middle is 100 %, its end the most (Ollie: 200 % too quiet)",
+            abs(th.bar_to_volume(0.5) - 1.0) < 1e-6 and abs(th.bar_to_volume(1.0) - tcfg.TRACK_VOLUME_MAX) < 1e-6
+            and tcfg.TRACK_VOLUME_MAX >= 4 and abs(th.volume_to_bar(1.0) - 0.5) < 1e-6)
+    right = (region.x + x1 - 1, pos[1])
+    yield from h.drag(quarter, right)
+    yield 0.2
+    h.check("...dragged to the end: the most (800 %)", track("Voice").volume > 0.9 * tcfg.TRACK_VOLUME_MAX,
+            track("Voice").volume)
+    track("Voice").volume = 1.0
 
     # Clicking a track's name makes it the active track.
     name_x = region.x + 20

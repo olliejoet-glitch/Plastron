@@ -16,6 +16,24 @@ from ..core.theme import _color
 from . import tracks
 
 
+def _bar_power():
+    """volume = MAX * p ** k with p = VOLUME_BAR_MIDDLE giving 1.0."""
+    import math
+    top, mid = max(1.0001, cfg.TRACK_VOLUME_MAX), min(0.95, max(0.05, cfg.VOLUME_BAR_MIDDLE))
+    return math.log(1.0 / top) / math.log(mid)
+
+
+def bar_to_volume(p):
+    """A place along the header's volume bar (0..1) -> track volume."""
+    p = min(1.0, max(0.0, p))
+    return cfg.TRACK_VOLUME_MAX * p ** _bar_power()
+
+
+def volume_to_bar(volume):
+    v = min(1.0, max(0.0, volume / cfg.TRACK_VOLUME_MAX))
+    return v ** (1.0 / _bar_power())
+
+
 
 def _ui(px):
     return px * bpy.context.preferences.system.ui_scale
@@ -108,7 +126,7 @@ def draw():
         track = scene.plastron_timeline.tracks[i]
         if wid == "VOLUME":
             _rect(shader, x0, y0, x1, y1, _c("volume_back"))
-            fill = min(track.volume / 2.0, 1.0)
+            fill = volume_to_bar(track.volume)
             _rect(shader, x0, y0, x0 + (x1 - x0) * fill, y1, _c("volume_fill"))
             text = f"{round(track.volume * 100)}%"
         else:

@@ -11,6 +11,7 @@ import uuid
 import bpy
 
 from ..config import project_defaults as defaults
+from ..config import timeline as tcfg
 from . import clips, events
 
 KINDS = [('VIDEO', "Video", ""), ('AUDIO', "Audio", ""), ('SCRIPT', "Script", "")]
@@ -28,7 +29,7 @@ class PLASTRON_PG_track(bpy.types.PropertyGroup):
     solo: bpy.props.BoolProperty(
         name="Solo", description="Hear only soloed audio tracks", update=_mix_changed)
     volume: bpy.props.FloatProperty(
-        name="Track Volume", default=1.0, min=0.0, max=2.0, subtype='FACTOR',
+        name="Track Volume", default=1.0, min=0.0, max=tcfg.TRACK_VOLUME_MAX, subtype='FACTOR',
         update=_mix_changed)
     hidden: bpy.props.BoolProperty(
         name="Hidden", description="Parked above the other tracks, out of view (the Script lane in Edit mode)")
@@ -87,7 +88,7 @@ def _fades_changed(self, context):
 class PLASTRON_PG_clip(bpy.types.PropertyGroup):
     """Plastron data on every timeline clip (strip.plastron)."""
     volume: bpy.props.FloatProperty(
-        name="Clip Volume", default=1.0, min=0.0, max=8.0, soft_max=2.0, subtype='FACTOR',
+        name="Clip Volume", default=1.0, min=0.0, max=tcfg.CLIP_VOLUME_MAX, subtype='FACTOR',
         update=_mix_changed)
     opacity: bpy.props.FloatProperty(
         name="Opacity", description="How see-through the clip's picture is (fades go up to this)",
