@@ -108,6 +108,9 @@ def steps():
             abs(aud.Sound(piece).length / 48000 - 1.0) < 0.05 and (sc.frame_start, sc.frame_end) != (1, 24),
             aud.Sound(piece).length / 48000)
     base = sc.render.fps_base
+    sc.plastron_timeline.range_auto = False
+    range_before = (sc.frame_start, sc.frame_end)
+    sc.frame_end = max(sc.frame_end, 240)     # (long enough that 2x can't reach the end mid-check)
     sc.frame_current = 1
     import time
     rcfg = h.module("config.review")
@@ -146,6 +149,8 @@ def steps():
     h.check("Space again stops it all and puts the sound back",
             sc.use_audio and sc.frame_current == stopped and not speed._state["active"]
             and not bpy.context.screen.is_animation_playing and sc.sequence_editor.use_prefetch)
+    sc.frame_start, sc.frame_end = range_before
+    sc.plastron_timeline.range_auto = True
     # Plastron's own mix of a piece (used while playing: Blender's mixdown took
     # 12 s a piece on Ollie's project) matches Blender's, fades and volume included.
     snds = [c for c in sc.sequence_editor.strips_all if c.type == 'SOUND']
