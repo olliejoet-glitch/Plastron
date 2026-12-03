@@ -88,31 +88,75 @@ def _add_chunk(context):
     return True
 
 
+def _log(*parts):
+    """Timings for when it's slow on a real project: printed, and kept in
+    <config>/plastron_speed.log (last session's playback only)."""
+    line = " ".join(str(p) for p in parts)
+    print("Plastron speed:", line)
+    try:
+        folder = bpy.utils.user_resource('CONFIG')
+        mode = "a" if _state.get("logged") else "w"
+        with open(os.path.join(folder, "plastron_speed.log"), mode, encoding="utf-8") as f:
+            f.write(f"{time.strftime('%H:%M:%S')} {line}\n")
+        _state["logged"] = True
+    except OSError:
+        pass
+
+
 def _feed():
-    """Timer while speed playback runs: keep two pieces of sound ahead of the
-    picture (time from the clock, like the picture: the device's position
-    wasn't reliable). A piece that fails is logged and tried again; the
-    timer never gives up while playing (Ollie: "the sound often stops")."""
+    """Timer while speed playback runs: keep up to two pieces of sound ahead
+    of the picture (time from the clock, like the picture: the device's
+    position wasn't reliable). At most SPEED_FEED_BUDGET of mixing per tick (Ollie: 1.5x
+    "caused my blender to hang": catching up several pieces in one go could
+    hold Blender for seconds at a time on a big project); fallen behind, it
+    skips to where the picture is. A piece that takes longer to mix than it
+    plays means the sound can't keep up: the picture carries on alone."""
     if not _state["active"] or _state["seq"] is None:
         return None
     scene = bpy.data.scenes.get(_state["scene"])
     if scene is None:
         return None
     fps = _fps(scene) * _state["speed"]
-    for _ in range(8):                               # (catch up in one go if it fell behind)
+    playing = cfg.SPEED_CHUNK_SECONDS / _state["speed"]
+    tick = time.monotonic()
+    while True:
         played = time.monotonic() - _state["t0"]
         ahead = (_state["next"] - _state["origin"]) / fps - played
-        if ahead >= 2 * cfg.SPEED_CHUNK_SECONDS / _state["speed"]:
-            break
+        if ahead >= 2 * playing:
+            return 0.1
+        if ahead < 0:                              # behind: skip to the picture (a gap, no freeze)
+            now = _state["origin"] + int(played * fps) + 1
+            _log(f"sound behind by {-ahead:.2f} s: skipping from frame {_state['next']} to {now}")
+            _state["next"] = max(_state["next"], now)
+        t = time.monotonic()
         try:
             window = bpy.context.window_manager.windows[0]
             with bpy.context.temp_override(window=window, scene=scene):
-                if not _add_chunk(bpy.context):
-                    return None                     # (the project's end: all mixed)
+                more = _add_chunk(bpy.context)
         except Exception as err:
-            print("Plastron: speed playback sound piece failed:", err)
-            break
-    return 0.1
+            _log("sound piece failed:", err)
+            return 0.5
+        took = time.monotonic() - t
+        _log(f"piece {_state['n']} mixed in {took:.2f} s ({playing:.1f} s of playing)")
+        _state["slow_n"] = _state.get("slow_n", 0) + 1 if took > playing else 0
+        if _state["slow_n"] >= 3:                  # (three pieces in a row: not a one-off hiccup)
+            _state["slow_sound"] = True
+            _log("mixing is slower than playing: sound stopped, picture carries on")
+            _message(f"Sound can't keep up at {_state['speed']:g}x on this project: picture only")
+            return None
+        if not more:
+            return None
+        if time.monotonic() - tick > cfg.SPEED_FEED_BUDGET:   # (never hold Blender long: rest next tick)
+            return 0.05
+
+
+def _message(text):
+    try:
+        window = bpy.context.window_manager.windows[0]
+        with bpy.context.temp_override(window=window):
+            bpy.ops.plastron.export_report('EXEC_DEFAULT', message=text, kind='WARNING')
+    except Exception:
+        print("Plastron:", text)
 
 
 def _picture():
@@ -137,12 +181,24 @@ def _picture():
         stop(scene)
         return None
     if frame != scene.frame_current:
+        t = time.monotonic()
         scene.frame_current = frame
+        took = time.monotonic() - t
+        if took > 0.25:
+            _log(f"frame {frame} took {took:.2f} s")
     return 1.0 / (_fps(scene) * _state["speed"] * 1.5)
 
 
 def start(context, speed):
     scene = context.scene
+    sed = scene.sequence_editor
+    # Blender's frames-ahead (prefetch) thread restarts at every jump of the
+    # playhead, and the window waits for it to stop (decoding a 4K frame):
+    # speed playback jumps every frame, so it's off while it plays.
+    _state["prefetch"] = sed.use_prefetch if sed is not None else None
+    if sed is not None and sed.use_prefetch:
+        sed.use_prefetch = False
+    _state.update(logged=False, slow_sound=False, slow_n=0)
     _state.update(active=True, handle=None, fps_base=scene.render.fps_base,
                   use_audio=scene.use_audio, sync=scene.sync_mode, speed=speed, seq=None,
                   origin=scene.frame_current, next=scene.frame_current, end=scene.frame_end, n=0,
@@ -151,7 +207,9 @@ def start(context, speed):
         import aud
         seq = aud.Sequence(2, 48000.0, _fps(scene) * speed, False)
         _state["seq"] = seq
+        t = time.monotonic()
         _add_chunk(context)                       # (the first piece now, the rest while it plays)
+        _log(f"start at frame {scene.frame_current}, {speed:g}x: first piece mixed in {time.monotonic() - t:.2f} s")
         _state["handle"] = aud.Device().play(seq)
         bpy.app.timers.register(_feed, first_interval=0.1)
     except Exception as err:             # no sound device / nothing to mix: picture only
@@ -175,6 +233,10 @@ def stop(scene=None):
     if abs(scene.render.fps_base - _state["fps_base"]) > 1e-9:
         scene.render.fps_base = _state["fps_base"]
     scene.use_audio = _state["use_audio"]
+    sed = scene.sequence_editor
+    if sed is not None and _state.get("prefetch") and not sed.use_prefetch:
+        sed.use_prefetch = True
+    _state["prefetch"] = None
     _state.update(active=False, handle=None, speed=1.0, seq=None)
     for timer in (_feed, _picture):
         if bpy.app.timers.is_registered(timer):

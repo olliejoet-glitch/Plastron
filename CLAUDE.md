@@ -1532,6 +1532,15 @@ Plastron/
   switches straight away; Space stops. The sound feeder keeps two pieces
   ahead by the clock (not the device's position), catches up in one go and
   never gives up on a failed piece (Ollie: "the sound often stops").
+  Then 1.5x "caused my blender to hang" (his 42 min Edit project, 4K
+  footage): every jump of the playhead made Blender stop and restart its
+  frames-ahead (prefetch) thread, the window waiting each time for a 4K
+  frame to finish decoding, and the feeder could mix up to 8 pieces in one
+  go. Now prefetch is off while speed playback runs (put back after), the
+  feeder mixes at most SPEED_FEED_BUDGET (0.15 s) per tick and skips ahead
+  if behind, and three pieces in a row slower than they play stop the
+  sound ("picture only" message). Timings go to <config>/plastron_speed.log
+  (first piece, each piece, skips, frames over 0.25 s) for a real project.
 - Stage 7 (export, File menu): Export Animatic (MP4, H.264 + AAC, 1920×1080;
   panels re-flattened at that size from their start state, project render
   settings put back), Export Panel Sheet (PDF written by hand, A4 landscape,

@@ -112,6 +112,7 @@ def steps():
     import time
     rcfg = h.module("config.review")
     rcfg.SPEED_CHUNK_SECONDS = 0.25           # (tiny pieces: the short project needs several, fed as it plays)
+    sc.sequence_editor.use_prefetch = True
     with h.override('SEQUENCE_EDITOR'):
         bpy.ops.plastron.play_speed(speed=2.0)
     yield 0.2
@@ -130,6 +131,8 @@ def steps():
     h.check("...the playhead moving twice as fast, the project's own sound muted, its rate untouched",
             should - late <= moved <= should + 1 and moved > 0 and not sc.use_audio
             and abs(sc.render.fps_base - base) < 1e-9, (moved, should))
+    h.check("...with Blender's frames-ahead thread off while it jumps frames (Ollie: 1.5x hung Blender)",
+            not sc.sequence_editor.use_prefetch)
     h.check("...the sound fed piece by piece as it plays (kept ahead of the picture)",
             speed._state["n"] >= 3 and (speed._state["next"] > speed._state["end"]
                                         or (speed._state["next"] - speed._state["origin"]) / (fps * 2)
@@ -142,7 +145,7 @@ def steps():
     yield 0.3
     h.check("Space again stops it all and puts the sound back",
             sc.use_audio and sc.frame_current == stopped and not speed._state["active"]
-            and not bpy.context.screen.is_animation_playing)
+            and not bpy.context.screen.is_animation_playing and sc.sequence_editor.use_prefetch)
     sc.frame_current = 1
     h.key('SPACE')
     for _ in range(3):
