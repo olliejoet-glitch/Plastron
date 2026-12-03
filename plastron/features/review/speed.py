@@ -89,25 +89,30 @@ def _add_chunk(context):
 
 
 def _feed():
-    """Timer while speed playback runs: keep a piece of sound ahead."""
+    """Timer while speed playback runs: keep two pieces of sound ahead of the
+    picture (time from the clock, like the picture: the device's position
+    wasn't reliable). A piece that fails is logged and tried again; the
+    timer never gives up while playing (Ollie: "the sound often stops")."""
     if not _state["active"] or _state["seq"] is None:
-        return None
-    handle = _state["handle"]
-    try:
-        played = handle.position
-    except Exception:
         return None
     scene = bpy.data.scenes.get(_state["scene"])
     if scene is None:
         return None
     fps = _fps(scene) * _state["speed"]
-    ahead = (_state["next"] - _state["origin"]) / fps - played
-    if ahead < cfg.SPEED_CHUNK_SECONDS / _state["speed"]:
-        window = bpy.context.window_manager.windows[0]
-        with bpy.context.temp_override(window=window, scene=scene):
-            if not _add_chunk(bpy.context):
-                return None
-    return 0.25
+    for _ in range(8):                               # (catch up in one go if it fell behind)
+        played = time.monotonic() - _state["t0"]
+        ahead = (_state["next"] - _state["origin"]) / fps - played
+        if ahead >= 2 * cfg.SPEED_CHUNK_SECONDS / _state["speed"]:
+            break
+        try:
+            window = bpy.context.window_manager.windows[0]
+            with bpy.context.temp_override(window=window, scene=scene):
+                if not _add_chunk(bpy.context):
+                    return None                     # (the project's end: all mixed)
+        except Exception as err:
+            print("Plastron: speed playback sound piece failed:", err)
+            break
+    return 0.1
 
 
 def _picture():
@@ -148,7 +153,7 @@ def start(context, speed):
         _state["seq"] = seq
         _add_chunk(context)                       # (the first piece now, the rest while it plays)
         _state["handle"] = aud.Device().play(seq)
-        bpy.app.timers.register(_feed, first_interval=0.25)
+        bpy.app.timers.register(_feed, first_interval=0.1)
     except Exception as err:             # no sound device / nothing to mix: picture only
         print("Plastron: speed playback without sound:", err)
     scene.use_audio = False
@@ -183,24 +188,34 @@ def current():
     return _state["speed"] if _state["active"] else 1.0
 
 
+_chosen = [1.0]     # the speed picked in the header: play (Space, the play button, L) uses it
+
+
+def chosen():
+    return _chosen[0]
+
+
 class PLASTRON_OT_play_speed(bpy.types.Operator):
-    """Play at this speed (the voice keeps its pitch); again: stop"""
+    """Play at this speed (the voice keeps its pitch): stays chosen, so play
+    (Space, the play button) uses it; while playing it switches straight away"""
     bl_idname = "plastron.play_speed"
-    bl_label = "Play at Speed"
+    bl_label = "Playback Speed"
     speed: bpy.props.FloatProperty(default=1.5)
 
     def execute(self, context):
-        if _state["active"]:
+        _chosen[0] = self.speed
+        normal = abs(self.speed - 1.0) < 1e-6
+        if _state["active"]:                          # (playing at a speed: switch)
             stop(context.scene)
-            return {'FINISHED'}
-        if context.screen.is_animation_playing:
+            if normal:
+                bpy.ops.screen.animation_play()
+            else:
+                start(context, self.speed)
+        elif context.screen.is_animation_playing and not normal:
             bpy.ops.screen.animation_cancel(restore_frame=False)
-            stop(context.scene)
-            return {'FINISHED'}
-        if abs(self.speed - 1.0) < 1e-6:
-            bpy.ops.screen.animation_play()
-        else:
             start(context, self.speed)
+        for area in context.screen.areas:
+            area.tag_redraw()
         return {'FINISHED'}
 
 
@@ -208,13 +223,38 @@ def draw_header(layout, context):
     row = layout.row(align=True)
     for speed in cfg.SPEEDS:
         label = f"{speed:g}×"
-        op = row.operator("plastron.play_speed", text=label, depress=abs(current() - speed) < 1e-6
-                          and _state["active"])
+        op = row.operator("plastron.play_speed", text=label, depress=abs(chosen() - speed) < 1e-6)
         op.speed = speed
 
 
-def _after_playback(scene, *_args):
-    stop(scene)
+def _recording():
+    try:
+        from ..voice import record
+        return record.recording()
+    except Exception:
+        return False
+
+
+def _before_playback(scene, *_args):
+    """Blender's playback is starting (Space, the play button, L): at a
+    chosen speed other than 1x, Plastron's speed playback takes over
+    (never while recording a voice take)."""
+    if _state["active"] or abs(chosen() - 1.0) < 1e-6 or _recording():
+        return
+    if not bpy.app.timers.is_registered(_take_over):
+        bpy.app.timers.register(_take_over, first_interval=0.0)
+
+
+def _take_over():
+    if _state["active"] or abs(chosen() - 1.0) < 1e-6 or _recording():
+        return None
+    for window in bpy.context.window_manager.windows:
+        if window.screen.is_animation_playing:
+            with bpy.context.temp_override(window=window, screen=window.screen):
+                bpy.ops.screen.animation_cancel(restore_frame=False)
+                start(bpy.context, chosen())
+            break
+    return None
 
 
 def _before_save(*_args):
@@ -238,7 +278,7 @@ def _on_load(scene):
 
 def register():
     bpy.utils.register_class(PLASTRON_OT_play_speed)
-    handlers.add("animation_playback_post", _after_playback)
+    handlers.add("animation_playback_pre", _before_playback)
     handlers.add("save_pre", _before_save)
     handlers.on_load(_on_load)
     from ...timeline import header

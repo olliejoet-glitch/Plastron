@@ -1516,7 +1516,15 @@ Plastron/
   time) and the sound is mixed SPEED_CHUNK_SECONDS (6) at a time (scene
   range set to the piece for sound.mixdown), each piece added to an
   aud.Sequence the device is already playing (stretched as it plays, not
-  cached). Pressing it again / Space stops it.
+  cached). The buttons CHOOSE the speed (Ollie: "I click them, press
+  play, sometimes the speed is increased, usually not": they used to start
+  playing themselves, and his Space then stopped it): the chosen one stays
+  lit; play (Space, the play button, L) at a speed other than 1x is taken
+  over (animation_playback_pre -> a timer cancels Blender's playback and
+  starts Plastron's), never while recording; choosing while playing
+  switches straight away; Space stops. The sound feeder keeps two pieces
+  ahead by the clock (not the device's position), catches up in one go and
+  never gives up on a failed piece (Ollie: "the sound often stops").
 - Stage 7 (export, File menu): Export Animatic (MP4, H.264 + AAC, 1920×1080;
   panels re-flattened at that size from their start state, project render
   settings put back), Export Panel Sheet (PDF written by hand, A4 landscape,

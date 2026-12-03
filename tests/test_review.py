@@ -110,34 +110,57 @@ def steps():
     base = sc.render.fps_base
     sc.frame_current = 1
     import time
-    t0 = time.monotonic()
+    rcfg = h.module("config.review")
+    rcfg.SPEED_CHUNK_SECONDS = 0.25           # (tiny pieces: the short project needs several, fed as it plays)
     with h.override('SEQUENCE_EDITOR'):
         bpy.ops.plastron.play_speed(speed=2.0)
-    for _ in range(4):                       # (short waits: the test's long ones hold up other timers)
+    yield 0.2
+    h.check("choosing 2x doesn't play by itself; it stays chosen",
+            speed.chosen() == 2.0 and not speed._state["active"] and not bpy.context.screen.is_animation_playing)
+    h.move(*h.center(h.region(h.area('SEQUENCE_EDITOR'))))
+    h.key('SPACE')                            # (Ollie: pick the speed, then press play)
+    for _ in range(3):                       # (short waits: the test's long ones hold up other timers)
         yield 0.1
-    moved = sc.frame_current - 1
+    h.check("then play (Space) plays at 2x", speed._state["active"] and speed._state["speed"] == 2.0)
+    for _ in range(3):
+        yield 0.1
+    moved = sc.frame_current - speed._state["origin"]
     should = min(sc.frame_end - 1, (time.monotonic() - speed._state["t0"]) * fps * 2)
     late = 0.4 * fps * 2                     # (under Xvfb the loop runs timers ~5x a second)
-    h.check("playing at 2x: the playhead moves twice as fast, the project's own sound muted, its rate untouched",
+    h.check("...the playhead moving twice as fast, the project's own sound muted, its rate untouched",
             should - late <= moved <= should + 1 and moved > 0 and not sc.use_audio
             and abs(sc.render.fps_base - base) < 1e-9, (moved, should))
-    with h.override('SEQUENCE_EDITOR'):
-        bpy.ops.plastron.play_speed(speed=2.0)
-    yield 0.4
+    h.check("...the sound fed piece by piece as it plays (kept ahead of the picture)",
+            speed._state["n"] >= 3 and (speed._state["next"] > speed._state["end"]
+                                        or (speed._state["next"] - speed._state["origin"]) / (fps * 2)
+                                        > time.monotonic() - speed._state["t0"]),
+            (speed._state["n"], speed._state["next"], speed._state["end"]))
+    h.key('SPACE')
+    for _ in range(3):
+        yield 0.1
     stopped = sc.frame_current
     yield 0.3
-    h.check("...and pressing it again stops it and puts the sound back",
-            sc.use_audio and sc.frame_current == stopped and not speed._state["active"])
+    h.check("Space again stops it all and puts the sound back",
+            sc.use_audio and sc.frame_current == stopped and not speed._state["active"]
+            and not bpy.context.screen.is_animation_playing)
     sc.frame_current = 1
-    with h.override('SEQUENCE_EDITOR'):
-        bpy.ops.plastron.play_speed(speed=1.5)
+    h.key('SPACE')
     for _ in range(3):
         yield 0.1
     with h.override('SEQUENCE_EDITOR'):
-        bpy.ops.screen.animation_play()
-    yield 0.4
-    h.check("Space while playing at speed stops it all",
-            not speed._state["active"] and not bpy.context.screen.is_animation_playing and sc.use_audio)
+        bpy.ops.plastron.play_speed(speed=1.5)
+    for _ in range(2):
+        yield 0.1
+    h.check("choosing 1.5x while playing switches straight away", speed._state["active"] and speed._state["speed"] == 1.5)
+    with h.override('SEQUENCE_EDITOR'):
+        bpy.ops.plastron.play_speed(speed=1.0)
+    for _ in range(2):
+        yield 0.1
+    h.check("...and 1x goes back to normal playback", not speed._state["active"] and sc.use_audio
+            and bpy.context.screen.is_animation_playing)
+    h.key('SPACE')
+    yield 0.3
+    rcfg.SPEED_CHUNK_SECONDS = 6
     h.screenshot("timeline_header")
 
     # --- Board view: the panels as cards; drag to reorder.
