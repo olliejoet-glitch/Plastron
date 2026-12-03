@@ -64,7 +64,7 @@ def steps():
     h.check("...and the render window setting", bpy.context.preferences.view.render_display_type == display)
 
     # Cancel: a longer export stopped part way with the X on Blender's progress bar.
-    sc.frame_end = 400
+    sc.frame_end = 3000
     before = _settings(sc)
     with h.override('SEQUENCE_EDITOR'):
         bpy.ops.plastron.export_video('EXEC_DEFAULT', filepath=os.path.join(out, "cut.mp4"),
@@ -81,9 +81,13 @@ def steps():
     yield 0.2
     h.screenshot("export_job_running")
     # Blender's cancel X sits at the end of its progress bar in the top bar.
-    h.move(1450, 1067)
+    h.move(1760, 1067)
     yield 0.2
-    yield from h.drag((1488, 1067), (1488, 1067), steps=1)
+    for x in (1806, 1800, 1812):          # (just left of "Unsaved project" at the right end)
+        if not job.running():
+            break
+        yield from h.drag((x, 1067), (x, 1067), steps=1)
+        yield 0.3
     for _ in range(100):
         if not job.running():
             break
