@@ -42,3 +42,9 @@ AUDIO_FORMATS = [
     ("MP3", ".mp3", 'MP3', 'MP3', 'S16'),
 ]
 AUDIO_RATE = 48000
+
+# Exports running in the background (Export Video / Animatic): the top bar's
+# "Exporting n / m frames  ·  x min left" is redrawn this often (seconds);
+# the time left shows once this many frames are done (the first are slow).
+EXPORT_PROGRESS_REDRAW = 1.0
+EXPORT_ETA_AFTER_FRAMES = 10

@@ -60,8 +60,11 @@ HOLD_MAX = 30.0          # s: never hold a refresh back longer than this
 
 
 # Hooks: func() -> True while something else should hold refreshes like a
-# drag (features/edit/titles: typing in a title, one change per letter).
+# drag (features/edit/titles: typing in a title, one change per letter;
+# features/export/job: a video export rendering, held with no time cap, as
+# a refresh writes to clips the render thread is reading).
 HOLDERS = []
+HOLD_UNCAPPED = []
 
 
 def dragging():
@@ -119,7 +122,7 @@ def _flush():
     if dragging():
         now = time.monotonic()
         _held["since"] = _held["since"] or now
-        if now - _held["since"] < HOLD_MAX:
+        if now - _held["since"] < HOLD_MAX or any(func() for func in HOLD_UNCAPPED):
             return 0.1
     _held["since"] = None
     for scene in bpy.data.scenes:

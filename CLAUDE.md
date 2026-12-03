@@ -541,6 +541,13 @@ Plastron/
   installed (it returns None only for a missing top-level name).
 - Blender's sequencer.select(toggle=True) on a selected clip that isn't the
   active one only makes it active (a second Shift+click deselects).
+- An animation render started with INVOKE (a render job) runs
+  frame_change handlers on the RENDER thread, and Python timers keep
+  running: a panel picture swapped mid-render crashed Blender. Simulated
+  Esc doesn't cancel a render job (render.render's modal swallows it) and
+  Python can't stop one; the top bar's progress-bar X does, but Blender
+  hides it while render.use_lock_interface is on. preferences.view.
+  render_display_type 'NONE' = no render window.
 - `animation_playback_post` exists (fires once when playback stops).
 - Setting `scene.frame_current` from Python runs frame_change handlers only
   on the next event loop: yield before checking their effect in tests.
@@ -1539,6 +1546,25 @@ Plastron/
   out), fluffs left out (CAPTION_FLUFFS), grouped into lines of at most 42
   characters / 5 s, a new line after . ! ? or a 0.6 s pause, each up at
   least 0.8 s (if there's room); times from the project's start.
+- Export progress (Ollie: a 42 min export ran 15+ min with Plastron frozen
+  and no sign of progress): Export Video / Export Animatic start Blender's
+  render JOB (render.render INVOKE, render window off) instead of a
+  blocking render (features/export/job.py; tests still use the blocking
+  call). The top bar shows Blender's progress bar with its cancel X and
+  Plastron's "Exporting Video: n / m frames (p %) · x min left" (frames
+  counted by render_post; time left from the pace after
+  EXPORT_ETA_AFTER_FRAMES, config/export.py). When the job ends
+  (render_complete / render_cancel, and the job is really gone) the
+  project's settings, panel pictures and Shorts keys are put back
+  (animatic.export's finish, shorts' put_back) and a message says how long
+  it took. One export at a time. While it renders, Plastron stands aside:
+  every per-frame handler returns at once (core/handlers
+  HOLD_FRAME_HANDLERS: Blender runs frame handlers on its RENDER thread),
+  the timeline refresh is held with no time cap (timeline.HOLD_UNCAPPED),
+  and timers that change clips / pictures wait (handlers.rendering():
+  panel pictures, script panels, placement, bake check, layer motion,
+  canvas fit, transcription results, the keyframe-view copy, proxies).
+  The interface isn't locked (Blender hides the cancel X when it is).
 - Export Audio (File menu; Ollie: "an export audio option that lets me
   export only selected"): sound.mixdown to WAV / FLAC / MP3 (AUDIO_FORMATS
   in config/export.py, 48 kHz). "Selected clips only" (on by default when

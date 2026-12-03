@@ -93,6 +93,9 @@ def _on_load(scene):
         return
 
     def later():
+        from ...core.handlers import rendering
+        if rendering():                     # a video export is reading the clips
+            return 1.0
         sc = bpy.data.scenes.get(scene_name)
         if sc is not None and sc.sequence_editor is not None:
             build(sc, [s for s in sc.sequence_editor.strips_all if s.type == 'MOVIE'])

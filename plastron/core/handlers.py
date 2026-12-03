@@ -16,10 +16,37 @@ PER_FRAME = {
 
 _added = []  # (handler list name, function)
 
+# While a video export renders as a background job (features/export/job),
+# Blender runs the frame handlers on its RENDER thread for every frame:
+# Plastron's frame hooks (canvas, motion, 3D camera, script) moved scene
+# data under the render and crashed it. PER_FRAME handlers stand aside then.
+HOLD_FRAME_HANDLERS = []   # func() -> True while they should stand aside
+
+
+def _held():
+    return any(f() for f in HOLD_FRAME_HANDLERS)
+
+
+def rendering():
+    """Is a video export rendering in the background? Timers that change
+    clips / images / the scene wait while it is (the render thread is
+    reading them: changing a clip's picture under it crashed Blender)."""
+    return bool(HOLD_FRAME_HANDLERS) and _held()
+
 
 def add(list_name, func, first=False):
     """first: run before the handlers already there (e.g. read an edit before
     another handler reacts to it)."""
+    if list_name in PER_FRAME:
+        inner = func
+
+        def func(*args, _inner=inner):
+            if HOLD_FRAME_HANDLERS and _held():
+                return None
+            return _inner(*args)
+        func.__name__ = inner.__name__
+        func.__qualname__ = inner.__qualname__
+        func.__wrapped__ = inner
     wrapped = persistent(func)
     if first:
         getattr(bpy.app.handlers, list_name).insert(0, wrapped)

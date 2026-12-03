@@ -208,6 +208,9 @@ def _finish():
 
 
 def _tick():
+    from ...core.handlers import rendering
+    if rendering():                     # a video export is reading the clips
+        return 1.0
     try:
         return _step()
     except Exception as err:            # never let the queue stop for good

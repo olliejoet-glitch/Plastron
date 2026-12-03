@@ -143,10 +143,11 @@ def _on_split(scene, original=None, new=None, **_info):
 
 # --- The Shorts render -------------------------------------------------------------------------
 
-def render(context, path, size, frames=None, **kw):
+def render(context, path, size, frames=None, background=False, **kw):
     """Render the Short: the edit itself at size (9:16), every picture clip
     scaled to fill the height and slid to the Shorts box of the shot it's
-    seen in (keyed at the cuts, held between), then all put back."""
+    seen in (keyed at the cuts, held between), then all put back (when the
+    background render job ends, if background)."""
     from ..export import animatic
     from ...timeline import fades
     main = context.scene
@@ -157,6 +158,18 @@ def render(context, path, size, frames=None, **kw):
     saved = {s.name: (s.transform.offset_x, s.transform.offset_y, s.transform.scale_x, s.transform.scale_y)
              for s in shown}
     paths = set()
+
+    def put_back():
+        for p_ in paths:
+            fades._remove(main, p_)
+        sed = main.sequence_editor
+        for name, (ox, oy, sx, sy) in saved.items():
+            s = sed.strips_all.get(name) if sed else None
+            if s is not None:
+                t = s.transform
+                t.offset_x, t.offset_y, t.scale_x, t.scale_y = ox, oy, sx, sy
+
+    handed = False
     try:
         for s in shown:
             ox, oy, sx, sy = saved[s.name]
@@ -172,14 +185,12 @@ def render(context, path, size, frames=None, **kw):
                 if fc.data_path in paths:
                     for kp in fc.keyframe_points:
                         kp.interpolation = 'CONSTANT'
-        return animatic.export(context, path, size=size, frames=frames, panel_size=(W, H), **kw)
+        handed = True          # from here animatic.export runs put_back (now or when the job ends)
+        return animatic.export(context, path, size=size, frames=frames, panel_size=(W, H),
+                               background=background, after=put_back, label="Short", **kw)
     finally:
-        for p_ in paths:
-            fades._remove(main, p_)
-        for s in shown:
-            if s.name in saved:
-                t = s.transform
-                t.offset_x, t.offset_y, t.scale_x, t.scale_y = saved[s.name]
+        if not handed:
+            put_back()
 
 
 def _redraw(_self, context):

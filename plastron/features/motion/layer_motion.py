@@ -148,6 +148,9 @@ def _playing():
 
 
 def _timer():
+    from ...core.handlers import rendering
+    if rendering():                     # a video export is reading the clips
+        return 1.0
     wait = cfg.LAYER_REFRESH_DELAY - (time.monotonic() - _state["last"])
     if wait > 0.01:
         return wait

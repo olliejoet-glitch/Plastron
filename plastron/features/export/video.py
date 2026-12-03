@@ -12,7 +12,7 @@ from bpy_extras.io_utils import ExportHelper
 
 from ...config import export as cfg
 from ...core import presets
-from . import animatic
+from . import animatic, job
 
 KIND = "export"
 
@@ -25,16 +25,18 @@ def preset_named(name):
     return next((p for p in preset_list() if p["name"] == name), None) or (preset_list() or [None])[0]
 
 
-def export(context, path, preset, frames=None):
+def export(context, path, preset, frames=None, background=False):
     """Render the timeline to path with preset (a dict). A Shorts preset
-    renders the vertical version (each shot slid to its Shorts box)."""
+    renders the vertical version (each shot slid to its Shorts box).
+    background: Blender's render job, progress in the top bar (job.py)."""
     size = (preset["width"], preset["height"])
     kw = dict(codec=preset.get("codec", "H264"), quality=preset.get("quality", "HIGH"),
               audio=preset.get("audio", "AAC"), audio_bitrate=preset.get("audio_bitrate", 320))
     if preset.get("shorts"):
         from ..edit import shorts
-        return shorts.render(context, path, size, frames=frames, **kw)
-    return animatic.export(context, path, size=size, frames=frames, **kw)
+        return shorts.render(context, path, size, frames=frames, background=background, **kw)
+    return animatic.export(context, path, size=size, frames=frames, background=background,
+                           label="Video", **kw)
 
 
 def export_frame(context, path, size=None):
@@ -83,10 +85,15 @@ class PLASTRON_OT_export_video(bpy.types.Operator, ExportHelper):
         if preset is None:
             self.report({'WARNING'}, "No export presets")
             return {'CANCELLED'}
+        if job.running():
+            self.report({'WARNING'}, "An export is already running (cancel it with the X in the top bar)")
+            return {'CANCELLED'}
         preset = sized(preset, self.resolution)
-        export(context, self.filepath, preset)
-        self.report({'INFO'}, f"Video saved ({preset['name']}, {preset['width']}×{preset['height']}): "
-                    f"{self.filepath}")
+        if export(context, self.filepath, preset, background=True) is None:
+            self.report({'WARNING'}, "The export couldn't start")
+            return {'CANCELLED'}
+        self.report({'INFO'}, f"Exporting ({preset['name']}, {preset['width']}×{preset['height']}): "
+                    "progress in the top bar")
         return {'FINISHED'}
 
 

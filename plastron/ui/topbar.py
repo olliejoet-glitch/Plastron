@@ -73,6 +73,8 @@ def draw_right(self, context):
     layout = self.layout
     layout.template_reports_banner()   # status bar is hidden, so messages show here
     layout.template_running_jobs()
+    from ..features.export import job
+    job.draw(layout)
     name = bpy.path.basename(bpy.data.filepath) or "Unsaved project"
     layout.label(text=name + (" *" if bpy.data.is_dirty else ""))
 

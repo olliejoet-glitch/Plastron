@@ -102,21 +102,37 @@ QUALITY = {"HIGH": 'HIGH', "MEDIUM": 'MEDIUM', "LOW": 'LOW', "LOSSLESS": 'LOSSLE
 
 
 def export(context, path, size=None, frames=None, codec=None, quality=None, audio=None, audio_bitrate=None,
-           scene=None, panel_scene=None, panel_size=None):
+           scene=None, panel_scene=None, panel_size=None, background=False, after=None, label="Animatic"):
     """Render the timeline to path. size: (w, h); frames: (start, end) or
     None; codec / quality / audio / audio_bitrate: export preset values
     (defaults: the animatic's, config/export.py). scene: the scene rendered
     (default: the current one); its panels (or panel_scene's: e.g. the
-    timeline a Shorts scene shows) are re-made at panel_size (default: size)."""
+    timeline a Shorts scene shows) are re-made at panel_size (default: size).
+    background: run as Blender's render job with progress in the top bar
+    (export/job.py) and put everything back when it ends; after(): more
+    putting back (the Shorts keys), run last either way."""
     scene = scene or context.scene
     size = size or cfg.ANIMATIC_SIZE
     saved = _settings(scene)
     range_saved = (scene.frame_start, scene.frame_end)
     folder = tempfile.mkdtemp(prefix="plastron_animatic_")
     panel_scene = panel_scene or scene
-    swapped = _panel_frames(panel_scene, folder, panel_size or size)
-    r = scene.render
+
+    def finish():
+        try:
+            scene.frame_start, scene.frame_end = range_saved
+            _put_back(panel_scene, swapped)
+            _restore(scene, saved)
+        finally:
+            shutil.rmtree(folder, ignore_errors=True)
+            if after is not None:
+                after()
+
+    swapped = {}
+    started = False
     try:
+        swapped = _panel_frames(panel_scene, folder, panel_size or size)
+        r = scene.render
         r.resolution_x, r.resolution_y = size
         r.resolution_percentage = 100
         r.use_sequencer = True
@@ -133,12 +149,15 @@ def export(context, path, size=None, frames=None, codec=None, quality=None, audi
         r.filepath = path
         if frames:
             scene.frame_start, scene.frame_end = frames
+        if background:
+            from . import job
+            total = scene.frame_end - scene.frame_start + 1
+            started = job.start(context, finish, path, total, label=label)
+            return path if started else None
         bpy.ops.render.render(animation=True, scene=scene.name)
     finally:
-        scene.frame_start, scene.frame_end = range_saved
-        _put_back(panel_scene, swapped)
-        _restore(scene, saved)
-        shutil.rmtree(folder, ignore_errors=True)
+        if not started:
+            finish()
     return path
 
 
@@ -174,8 +193,14 @@ class PLASTRON_OT_export_animatic(bpy.types.Operator, ExportHelper):
     filter_glob: bpy.props.StringProperty(default="*.mp4", options={'HIDDEN'})
 
     def execute(self, context):
-        export(context, self.filepath)
-        self.report({'INFO'}, f"Animatic saved: {self.filepath}")
+        from . import job
+        if job.running():
+            self.report({'WARNING'}, "An export is already running (cancel it with the X in the top bar)")
+            return {'CANCELLED'}
+        if export(context, self.filepath, background=True) is None:
+            self.report({'WARNING'}, "The export couldn't start")
+            return {'CANCELLED'}
+        self.report({'INFO'}, "Exporting the animatic: progress in the top bar")
         return {'FINISHED'}
 
 

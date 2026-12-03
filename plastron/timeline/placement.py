@@ -112,6 +112,9 @@ _pending = set()
 
 
 def _retry():
+    from ..core.handlers import rendering
+    if rendering():                     # a video export is reading the clips
+        return 0.5
     if _dragging():
         return 0.2
     for name in list(_pending):

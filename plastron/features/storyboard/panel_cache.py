@@ -158,6 +158,9 @@ def request(mat):
 
 
 def _flush():
+    from ...core.handlers import rendering
+    if rendering():                     # a video export is reading the clips
+        return 1.0
     wait = DELAY - (time.monotonic() - _pending["last"])
     if wait > 0.01:
         return wait                       # still being edited

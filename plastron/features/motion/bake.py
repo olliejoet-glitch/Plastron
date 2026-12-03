@@ -254,6 +254,9 @@ def check(scene):
 
 
 def _check_later():
+    from ...core.handlers import rendering
+    if rendering():                     # a video export is reading the clips
+        return 1.0
     _state["busy"] = False
     scene = bpy.context.scene
     if scene is not None and hasattr(scene, "plastron_timeline"):

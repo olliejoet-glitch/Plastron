@@ -77,6 +77,9 @@ def request(strip):
 
 
 def _timer():
+    from ...core.handlers import rendering
+    if rendering():                     # a video export is reading the clips
+        return 1.0
     wait = FIT["delay"] - (time.monotonic() - _pending["last"])
     if wait > 0.01:
         return wait                        # the camera's still being moved

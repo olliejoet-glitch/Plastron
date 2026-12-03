@@ -6,11 +6,12 @@
     video      Export Video with presets (YouTube 4K...), Export Frame (PNG)
     captions   Export Captions (.srt) from the voice transcripts
     audio      Export Audio: the whole mix, or only the selected clips
+    job        a video export running in the background (top bar progress)
 """
 
-from . import animatic, audio, captions, sheet, shotlist, video
+from . import animatic, audio, captions, job, sheet, shotlist, video
 
-_MODULES = (animatic, sheet, shotlist, video, captions, audio)
+_MODULES = (job, animatic, sheet, shotlist, video, captions, audio)
 
 
 def register():

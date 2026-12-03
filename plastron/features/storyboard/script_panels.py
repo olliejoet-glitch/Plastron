@@ -133,6 +133,9 @@ _slider = {"applied": None}
 
 
 def _apply_pause():
+    from ...core.handlers import rendering
+    if rendering():                     # a video export is reading the clips
+        return 1.0
     scene = bpy.context.scene
     new, old = pause(), _slider["applied"]
     _slider["applied"] = None
@@ -322,6 +325,9 @@ _seen_text = {"body": None}
 
 
 def _auto_panels():
+    from ...core.handlers import rendering
+    if rendering():                     # a video export is reading the clips
+        return 1.0
     scene = bpy.context.scene
     text = script_text()
     if scene is None or text is None:

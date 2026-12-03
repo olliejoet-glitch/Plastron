@@ -385,6 +385,9 @@ def mirror(scene, force=False, now=False):
 
 
 def _mirror_later():
+    from ...core.handlers import rendering
+    if rendering():                     # a video export is reading the clips
+        return 1.0
     force, _later["force"] = _later["force"], False
     scene = bpy.context.scene
     if scene is not None:
