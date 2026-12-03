@@ -81,6 +81,17 @@ def steps():
     yield 0.5
     yield from play("pieces, levelled")
     h.check("playback after levelling as quick as before", out[2] > 0.8 * out[1], out)
+    speed = h.module("features.review.speed")
+    t0 = time.monotonic()
+    with h.override('SEQUENCE_EDITOR'):
+        speed.start(bpy.context, 2.0)
+    t_start = time.monotonic() - t0
+    print("SPEED start", round(t_start, 2), "s")
+    yield 1.0
+    with h.override('SEQUENCE_EDITOR'):
+        bpy.ops.screen.animation_cancel(restore_frame=False)
+    yield 0.3
+    h.check("2x starts playing quickly on an hour's project", t_start < 1.0, t_start)
 
 
 h.run(steps())
