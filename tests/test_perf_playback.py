@@ -163,10 +163,26 @@ def steps():
     pstats.Stats(pr, stream=st).sort_stats("cumulative").print_stats(15)
     print("SPEED profile\n" + st.getvalue())
     print("SPEED start", round(t_start, 2), "s")
-    yield 1.0
-    with h.override('SEQUENCE_EDITOR'):
-        bpy.ops.screen.animation_cancel(restore_frame=False)
+    # Pieces mixed WHILE playing (Ollie's log: first 0.39 s, then 12 s each on his project).
+    pieces = []
+    real_add = speed._add_chunk
+
+    def timed(context):
+        t = time.monotonic()
+        out_ = real_add(context)
+        pieces.append(round(time.monotonic() - t, 2))
+        return out_
+    speed._add_chunk = timed
+    for _ in range(60):
+        yield 0.1
+        if len(pieces) >= 3:
+            break
+    speed._add_chunk = real_add
+    print("SPEED pieces while playing:", pieces)
+    speed.stop(bpy.context.scene)
     yield 0.3
+    h.check("pieces of sound mixed while playing are quick too (well under the 3 s they play at 2x)",
+            pieces and max(pieces) < 1.0, pieces)
     h.check("2x starts playing quickly on an hour's project", t_start < 1.0, t_start)
 
 

@@ -1541,6 +1541,15 @@ Plastron/
   if behind, and three pieces in a row slower than they play stop the
   sound ("picture only" message). Timings go to <config>/plastron_speed.log
   (first piece, each piece, skips, frames over 0.25 s) for a real project.
+  Ollie's log then showed the first piece mixed in 0.4 s and every later
+  one in ~12 s (3x longer than it plays): Blender's sound.mixdown while
+  Plastron's sped-up sound plays on Blender's audio device. Pieces are now
+  mixed by Plastron itself (speed.own_mix: each sound clip's stretch read
+  with aud, times its volume keys (fades, level, ducking, mix) evaluated per
+  frame, panned, added up in numpy; no scene range change, no device);
+  Blender's mixdown only for pieces with a sped-up sound clip or an info
+  window's scene clip. ~0.01-0.09 s a piece (1200 levelled pieces);
+  test_review compares it with Blender's mixdown.
 - Stage 7 (export, File menu): Export Animatic (MP4, H.264 + AAC, 1920×1080;
   panels re-flattened at that size from their start state, project render
   settings put back), Export Panel Sheet (PDF written by hand, A4 landscape,

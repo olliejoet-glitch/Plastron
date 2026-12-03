@@ -146,6 +146,23 @@ def steps():
     h.check("Space again stops it all and puts the sound back",
             sc.use_audio and sc.frame_current == stopped and not speed._state["active"]
             and not bpy.context.screen.is_animation_playing and sc.sequence_editor.use_prefetch)
+    # Plastron's own mix of a piece (used while playing: Blender's mixdown took
+    # 12 s a piece on Ollie's project) matches Blender's, fades and volume included.
+    snds = [c for c in sc.sequence_editor.strips_all if c.type == 'SOUND']
+    fades = h.module("timeline.fades")
+    if snds:
+        fades.set_fade(sc, snds[0], 'IN', 12)
+        snds[0].volume = snds[0].volume * 0.7
+        fades.write(sc, snds[0])
+    a0 = min(clips.start(c) for c in snds) if snds else 1
+    with h.override('SEQUENCE_EDITOR'):
+        theirs = aud.Sound(speed.mixdown(bpy.context, a0, a0 + 47)).rechannel(2).data()
+    ours = speed.own_mix(sc, a0, a0 + 47)
+    n = min(len(theirs), len(ours)) if ours is not None else 0
+    err = float(np.sqrt(np.mean((theirs[:n] - ours[:n]) ** 2)) / (np.sqrt(np.mean(theirs[:n] ** 2)) + 1e-9)) if n else 9
+    h.check("Plastron's own piece mix sounds like Blender's mixdown (fade + volume)",
+            ours is not None and abs(len(ours) - len(theirs)) < 1024 and err < 0.15,
+            (None if ours is None else len(ours), len(theirs), err))
     sc.frame_current = 1
     h.key('SPACE')
     for _ in range(3):

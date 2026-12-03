@@ -53,10 +53,103 @@ def mixdown(context, first=None, last=None, n=0):
     return path
 
 
-def stretched(path, speed, offset_seconds=0.0):
-    """The mixdown from offset, sped up with the pitch kept (an aud.Sound)."""
+# --- Plastron's own mix of a piece (no Blender mixdown while playing) --------
+#
+# Ollie's log: the first piece mixed in 0.39 s, every later one in ~12 s
+# (3x longer than it plays): Blender's sound.mixdown shares Blender's audio
+# device with the sound already playing, and with a levelled voice (thousands
+# of volume keys) it waited on it over and over. Pieces are now mixed here
+# straight from the clips' sound files with aud + numpy: each sound clip's
+# stretch, times its volume (its keys: fades, level, ducking, mix), added up.
+
+_RATE = 48000
+_lengths = {}            # sound file -> its length in seconds (to spot sped-up clips)
+
+
+def _volume_curves(scene):
+    """data_path -> F-curve of every keyed strip volume (fades, gain curves, mix)."""
+    from ...timeline import fades
+    out = {}
+    action = scene.animation_data.action if scene.animation_data else None
+    for bag in (fades._bags(action) if action else []):
+        for fc in bag.fcurves:
+            if fc.data_path.endswith(".volume"):
+                out[fc.data_path] = fc
+    return out
+
+
+def _file_seconds(path):
     import aud
-    sound = aud.Sound(path)
+    if path not in _lengths:
+        snd = aud.Sound(path)
+        _lengths[path] = snd.length / snd.specs[0] if snd.specs[0] else 0.0
+    return _lengths[path]
+
+
+def own_mix(scene, first, last):
+    """Frames first..last (inclusive) of the project's sound as a stereo
+    float32 array at 48 kHz, or None if a clip there needs Blender's own
+    mixdown (an info window's sound, a sped-up / slowed sound clip)."""
+    import aud
+    import numpy as np
+    from ..audio import analysis
+    from ...timeline import clips
+    sed = scene.sequence_editor
+    fps = _fps(scene)
+    n = int(round((last + 1 - first) / fps * _RATE))
+    out = np.zeros((n, 2), np.float32)
+    if sed is None:
+        return out
+    curves = None
+    for strip in sed.strips_all:
+        a, b = clips.start(strip), clips.end(strip)
+        if b <= first or a > last or strip.mute:
+            continue
+        if strip.type == 'SCENE' and strip.scene is not None and strip.scene_input == 'SEQUENCER':
+            return None
+        if strip.type != 'SOUND' or strip.sound is None:
+            continue
+        ch = sed.channels[strip.channel - 1] if strip.channel - 1 < len(sed.channels) else None
+        if ch is not None and ch.mute:
+            continue
+        path = analysis.sound_path(strip.sound)
+        media = (strip.content_end - strip.content_start) / fps
+        if abs(media - _file_seconds(path)) > 2.0 / fps:          # (retimed: Blender's mixdown)
+            return None
+        s, e = max(a, first), min(b, last + 1)
+        t0 = (s - strip.content_start) / fps + strip.sound_offset
+        dur = (e - s) / fps
+        if dur <= 0 or t0 < 0:
+            continue
+        data = aud.Sound(path).limit(t0, t0 + dur).resample(_RATE, False).rechannel(2).data()
+        if not len(data):
+            continue
+        if curves is None:
+            curves = _volume_curves(scene)
+        fc = curves.get(f'sequence_editor.strips_all["{strip.name}"].volume')
+        if fc is not None:
+            frames = np.arange(s, e + 1, dtype=np.float64)
+            vols = np.array([fc.evaluate(f) for f in frames], np.float32)
+            at = (np.arange(len(data)) / _RATE) * fps + s
+            gain = np.interp(at, frames, vols).astype(np.float32)[:, None]
+        else:
+            gain = np.float32(strip.volume)
+        if strip.pan:
+            pan = max(-1.0, min(1.0, strip.pan))
+            gain = gain * np.array([min(1.0, 1.0 - pan), min(1.0, 1.0 + pan)], np.float32)
+        at0 = int(round((s - first) / fps * _RATE))
+        m = min(len(data), n - at0)
+        if m > 0:
+            out[at0:at0 + m] += data[:m] * (gain[:m] if np.ndim(gain) == 2 and len(gain) > 1 else gain)
+    out *= scene.audio_volume
+    return out
+
+
+def stretched(path, speed, offset_seconds=0.0):
+    """The mixdown from offset, sped up with the pitch kept (an aud.Sound).
+    path: a sound file, or an aud.Sound already."""
+    import aud
+    sound = path if isinstance(path, aud.Sound) else aud.Sound(path)
     if offset_seconds > 0:
         sound = sound.limit(offset_seconds, 10 ** 6)
     return sound.timeStretchPitchScale(1.0 / speed, 1.0)
@@ -78,7 +171,18 @@ def _add_chunk(context):
     if first > _state["end"]:
         return False
     last = min(_state["end"], first + _chunk_frames(scene) - 1)
-    sound = stretched(mixdown(context, first, last, _state["n"]), _state["speed"])
+    data = None
+    try:
+        data = own_mix(scene, first, last)
+    except Exception as err:                       # (anything odd: Blender's mixdown)
+        _log("own mix failed, using Blender's:", err)
+    if data is not None:
+        import aud
+        import numpy as np
+        source = aud.Sound.buffer(np.ascontiguousarray(data), float(_RATE))
+    else:
+        source = mixdown(context, first, last, _state["n"])
+    sound = stretched(source, _state["speed"])
     # (not cached: the device stretches it as it plays; stretching here froze the picture)
     fps = _fps(scene) * _state["speed"]                     # (picture frames per second at speed)
     begin = (first - _state["origin"]) / fps
