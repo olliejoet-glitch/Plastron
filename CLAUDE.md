@@ -1807,6 +1807,16 @@ Plastron/
   levelled and moves / trims keep it; each clip's part is gain curve
   "level" (fades.set_gain, bisect to its span) on clips_changed. Clear
   Level (the reset button) removes it.
+  Slow after levelling (Ollie: "it's got weirdly slow after using the
+  level voice button"): an hour's recording cut into ~1800 pieces made
+  every edit take ~0.9 s: each piece re-read the whole recording's curve
+  (~9000 points). Now each recording's curve is read once (level._curves),
+  pieces whose place and curve haven't changed are skipped (level._seen,
+  cleared on undo / load), fades.write's signature uses a token set when a
+  clip's gain curves change (fades.GAIN_V, fades.touched) instead of the
+  curves themselves, and keys are written in one go (foreach_set; one
+  keyframe_insert per point took seconds on a long clip). ~0.12 s per
+  edit; tests/test_perf_level.py (PLASTRON_LEVEL_MINUTES=60 for the hour).
 - Creature voices (Sound Tools > Creature Voice menu; CREATURES in
   config/audio.py: Ogre, Goblin, Demon, Robot = the voice at dry_db + layers
   (semitones, dB)): the whole recording baked with audaspace

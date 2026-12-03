@@ -89,12 +89,20 @@ def gain_curve(x, rate):
     return [(t, 10 ** (g / 20.0)) for t, g in pts]
 
 
+_curves = {}       # (sound name, length) -> (times, gains): read once per recording, not per piece
+_seen = {}         # clip name -> what its level part was last worked out from
+
+
 def curve(sound):
     flat = sound.get(KEY) if sound is not None else None
     if not flat:
         return [], []
-    flat = list(flat)
-    return flat[0::2], flat[1::2]
+    token = (sound.name, len(flat), flat[0], flat[-1])
+    got = _curves.get(token)
+    if got is None:
+        flat = flat.to_list() if hasattr(flat, "to_list") else list(flat)
+        got = _curves[token] = (flat[0::2], flat[1::2])
+    return got
 
 
 def points(scene, strip):
@@ -117,12 +125,26 @@ def update(scene, **_info):
     if sed is None:
         return
     changed = False
+    mine = fades._key("level")
+    fps = scene.render.fps / scene.render.fps_base
     for strip in clips.top_clips(scene):
         if strip.type != 'SOUND':
             continue
-        has = strip.sound is not None and KEY in strip.sound
-        if has or fades.gain_points(strip, "level"):
-            changed = fades.set_gain(strip, points(scene, strip) if has else [], "level") or changed
+        snd = strip.sound
+        flat = snd.get(KEY) if snd is not None else None
+        stored = strip.get(mine)
+        if not flat and stored is None:
+            continue
+        # (Pieces whose place and recording's curve haven't changed are skipped: with an
+        # hour cut into ~1800 pieces, working every one out again took ~0.9 s per edit.)
+        state = (snd.name if flat else None, len(flat) if flat else 0, flat[-1] if flat else 0,
+                 strip.content_start, clips.start(strip), clips.end(strip), fps,
+                 len(stored) if stored is not None else -1, strip.get(fades.GAIN_V))
+        if _seen.get(strip.name) == state:
+            continue
+        changed = fades.set_gain(strip, points(scene, strip) if flat else [], "level") or changed
+        stored = strip.get(mine)
+        _seen[strip.name] = state[:-2] + (len(stored) if stored is not None else -1, strip.get(fades.GAIN_V))
     if changed:
         events.emit("mix_changed", scene)
 
@@ -138,6 +160,7 @@ def level(scene, strips):
         x = analysis.read(analysis.sound_path(snd), RATE, keep=False)
         pts = gain_curve(x, RATE)
         snd[KEY] = [v for p in pts for v in p]
+    _forget()
     update(scene)
     return len(done)
 
@@ -146,7 +169,13 @@ def clear(scene, strips):
     for strip in strips:
         if strip.type == 'SOUND' and strip.sound is not None and KEY in strip.sound:
             del strip.sound[KEY]
+    _forget()
     update(scene)
+
+
+def _forget(*_args):
+    _curves.clear()
+    _seen.clear()
 
 
 def _chosen(context):
@@ -195,6 +224,9 @@ def register():
     for cls in classes:
         bpy.utils.register_class(cls)
     events.listen("clips_changed", update)
+    from ...core import handlers
+    for name in ("undo_post", "redo_post", "load_post"):
+        handlers.add(name, _forget, first=True)
     from . import panel
     panel.EXTRA.append(draw_tools)
 

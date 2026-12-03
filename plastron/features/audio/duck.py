@@ -86,7 +86,7 @@ def update(scene, **_info):
                 mine = [(f, v) for f, v in points if s - 1 <= f <= e + 1]
                 # (the curve's values just outside the clip matter at its edges)
                 changed = fades.set_gain(strip, mine or [(s, 1.0)]) or changed
-            elif fades.gain_points(strip):
+            elif fades._key("duck") in strip or fades.GAIN in strip:
                 changed = fades.set_gain(strip, []) or changed
         if changed:
             events.emit("mix_changed", scene)

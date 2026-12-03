@@ -14,7 +14,7 @@ speed at the new rate (RETIME hooks, from features/edit).
 import bpy
 
 from ..config import project_defaults as cfg
-from . import clips, events
+from . import clips, events, fades
 
 RETIME = []          # func(scene, strip): make a video play at real speed (after the fps changed)
 
@@ -126,6 +126,7 @@ def _change_one(scene, r1):
             s.plastron.fade_in, s.plastron.fade_out = round(fi * k), round(fo * k)
     for (s, g), points in gains.items():
         s[g] = [(round(t * r1), v) for t, v in points]
+        fades.touched(s)
     for m, t in marks:
         m.frame = round(t * r1)
     start, end, now, p0, p1 = rng

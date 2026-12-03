@@ -10,9 +10,13 @@ A clip's own opacity is strip.plastron.opacity (what the fades go up to);
 a sound's volume comes from the mix (mix.py calls write()).
 """
 
+import time
+
 import bpy
 import gpu
 from gpu_extras.batch import batch_for_shader
+
+import numpy as np
 
 from ..config import timeline as cfg
 from . import clips, events
@@ -43,8 +47,10 @@ def _remove(scene, path):
     if action is None:
         return
     for bag in _bags(action):
-        for fc in [fc for fc in bag.fcurves if fc.data_path == path]:
+        fc = bag.fcurves.find(path)               # (C lookup: a scan per clip was slow with ~2000 clips)
+        while fc is not None:
             bag.fcurves.remove(fc)
+            fc = bag.fcurves.find(path)
 
 
 def prop_of(strip):
@@ -57,6 +63,19 @@ GAIN = "plastron_gain"       # + "_<name>": extra gain curves on a clip, [(frame
 
 def _key(name):
     return f"{GAIN}_{name}"
+
+
+GAIN_V = "plastron_curves_v"  # changes whenever a clip's gain curves do (write()'s signature:
+                             # comparing whole curves for every clip after every edit was slow)
+
+
+def touched(strip):
+    """Call after changing a clip's gain curves (other than through set_gain)."""
+    strip[GAIN_V] = str(time.time_ns())
+
+
+def _has_gain(strip):
+    return any(k == GAIN or k.startswith(GAIN + "_") for k in strip.keys())
 
 
 def curves(strip):
@@ -86,11 +105,12 @@ def set_gain(strip, points, name="duck"):
         strip[_key(name)] = points
     elif _key(name) in strip:
         del strip[_key(name)]
+    touched(strip)
     return True
 
 
 def has_fades(strip):
-    return strip.plastron.fade_in > 0 or strip.plastron.fade_out > 0 or bool(curves(strip))
+    return strip.plastron.fade_in > 0 or strip.plastron.fade_out > 0 or _has_gain(strip)
 
 
 def picture_alpha(strip, frame):
@@ -116,6 +136,9 @@ def _interp(points, f):
     return points[-1][1]
 
 
+_LINEAR = bpy.types.Keyframe.bl_rna.properties["interpolation"].enum_items["LINEAR"].value
+
+
 def write(scene, strip, base=None):
     """Write strip's fades (and extra gain curve) as keyframes, or its plain
     value if it has neither."""
@@ -127,11 +150,18 @@ def write(scene, strip, base=None):
     if fin + fout > e - s:                                 # (fades can't be longer than the clip)
         k = (e - s) / max(1, fin + fout)
         fin, fout = int(fin * k), int(fout * k)
-    gains = curves(strip)
+    token = strip.get(GAIN_V)
+    if token is not None and _has_gain(strip):
+        sig = repr((strip.name, s, e, fin, fout, round(base, 5), token))
+        if strip.get(SIG) == sig:
+            return
+        gains = curves(strip)
+    else:                                                  # (older projects: the curves themselves)
+        gains = curves(strip)
+        sig = repr((strip.name, s, e, fin, fout, round(base, 5), sorted(gains.items())))
+        if strip.get(SIG) == sig:
+            return
     extra = sorted({f for pts in gains.values() for f, _g in pts if s <= f <= e})
-    sig = repr((strip.name, s, e, fin, fout, round(base, 5), sorted(gains.items())))
-    if strip.get(SIG) == sig:
-        return
     path = strip.path_from_id(prop)
     _remove(scene, path)
     if prop == "volume":
@@ -145,21 +175,29 @@ def write(scene, strip, base=None):
     shape += [(e - fout, 1.0), (e, 0.0)] if fout else [(e, 1.0)]
     frames = sorted({f for f, _v in shape} | set(extra))
 
-    def gain(f):
-        g = 1.0
-        for pts in gains.values():
-            g *= _interp(pts, f)
-        return g
-
-    for frame in frames:
-        setattr(strip, prop, base * _interp(shape, frame) * gain(frame))
-        strip.keyframe_insert(prop, frame=frame, group=GROUP)
+    values = np.ones(len(frames))
+    for pts in [shape] + list(gains.values()):            # (each curve sampled at every frame, linearly)
+        if pts:
+            values *= np.interp(frames, [f for f, _g in pts], [g for _f, g in pts])
+    values *= base
+    setattr(strip, prop, float(values[0]))
+    strip.keyframe_insert(prop, frame=frames[0], group=GROUP)     # (makes the F-curve in its group)
     action = _action(scene)
+    fc = None
     for bag in _bags(action) if action else []:
-        for fc in bag.fcurves:
-            if fc.data_path == path:
-                for kp in fc.keyframe_points:
-                    kp.interpolation = 'LINEAR'
+        fc = bag.fcurves.find(path) or fc
+    if fc is None:
+        return
+    # The rest in one go (Level Voice gives a long clip thousands of points: one
+    # keyframe_insert each took seconds).
+    kps = fc.keyframe_points
+    kps.clear()
+    kps.add(len(frames))
+    co = np.empty(2 * len(frames), np.float32)
+    co[0::2], co[1::2] = frames, values
+    kps.foreach_set("co", co)
+    kps.foreach_set("interpolation", [_LINEAR] * len(frames))
+    fc.update()
     strip[SIG] = sig
 
 
