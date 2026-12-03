@@ -1550,6 +1550,12 @@ Plastron/
   Blender's mixdown only for pieces with a sped-up sound clip or an info
   window's scene clip. ~0.01-0.09 s a piece (1200 levelled pieces);
   test_review compares it with Blender's mixdown.
+  Crackling (Ollie): each piece was sped up on its own (timeStretchPitchScale),
+  came out a little longer than its slot and was cut off mid-wave: a click
+  at every join. Now the pieces go unstretched into ONE aud.Sequence at
+  project time and the device plays that sequence sped up as a whole
+  (aud.Sequence has timeStretchPitchScale; its reader picks up entries
+  added while it plays): no joins for the stretcher.
 - Stage 7 (export, File menu): Export Animatic (MP4, H.264 + AAC, 1920×1080;
   panels re-flattened at that size from their start state, project render
   settings put back), Export Panel Sheet (PDF written by hand, A4 landscape,

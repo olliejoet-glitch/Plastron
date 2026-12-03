@@ -107,6 +107,21 @@ def steps():
     h.check("a piece of the mix: only those frames (1 s)",
             abs(aud.Sound(piece).length / 48000 - 1.0) < 0.05 and (sc.frame_start, sc.frame_end) != (1, 24),
             aud.Sound(piece).length / 48000)
+    # No clicks where pieces join (Ollie: "lots of crackling"): pieces go into
+    # one sequence, sped up as a whole, so the joined sound is as smooth as
+    # the whole mix sped up in one go.
+    snd_clips = [c for c in sc.sequence_editor.strips_all if c.type == 'SOUND']
+    a0 = min(clips.start(c) for c in snd_clips)
+    seq = aud.Sequence(2, 48000.0, fps)
+    for k in range(4):
+        piece = speed.own_mix(sc, a0 + 12 * k, a0 + 12 * k + 11)
+        seq.add(aud.Sound.buffer(np.ascontiguousarray(piece), 48000.0), 12 * k / fps, 12 * (k + 1) / fps, 0.0)
+    whole = speed.own_mix(sc, a0, a0 + 47)
+    joined = speed.stretched(seq, 1.5).limit(0.0, 47 / fps / 1.5).data()[2400:, 0]
+    once = speed.stretched(aud.Sound.buffer(np.ascontiguousarray(whole), 48000.0), 1.5).limit(0.0, 47 / fps / 1.5).data()[2400:, 0]
+    jumps = lambda y: float(np.abs(np.diff(y)).max()) if len(y) > 1 else 9.0
+    h.check("1.5x: pieces join without clicks (no bigger jumps than the whole mix sped up)",
+            len(joined) > 1000 and jumps(joined) <= 1.2 * jumps(once) + 1e-3, (jumps(joined), jumps(once)))
     base = sc.render.fps_base
     sc.plastron_timeline.range_auto = False
     range_before = (sc.frame_start, sc.frame_end)
@@ -114,7 +129,7 @@ def steps():
     sc.frame_current = 1
     import time
     rcfg = h.module("config.review")
-    rcfg.SPEED_CHUNK_SECONDS = 0.25           # (tiny pieces: the short project needs several, fed as it plays)
+    rcfg.SPEED_CHUNK_SECONDS = 0.5            # (tiny pieces: the short project needs several, fed as it plays)
     sc.sequence_editor.use_prefetch = True
     with h.override('SEQUENCE_EDITOR'):
         bpy.ops.plastron.play_speed(speed=2.0)

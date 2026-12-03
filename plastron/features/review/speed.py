@@ -149,7 +149,7 @@ def stretched(path, speed, offset_seconds=0.0):
     """The mixdown from offset, sped up with the pitch kept (an aud.Sound).
     path: a sound file, or an aud.Sound already."""
     import aud
-    sound = path if isinstance(path, aud.Sound) else aud.Sound(path)
+    sound = path if isinstance(path, (aud.Sound, aud.Sequence)) else aud.Sound(path)
     if offset_seconds > 0:
         sound = sound.limit(offset_seconds, 10 ** 6)
     return sound.timeStretchPitchScale(1.0 / speed, 1.0)
@@ -182,12 +182,11 @@ def _add_chunk(context):
         source = aud.Sound.buffer(np.ascontiguousarray(data), float(_RATE))
     else:
         source = mixdown(context, first, last, _state["n"])
-    sound = stretched(source, _state["speed"])
-    # (not cached: the device stretches it as it plays; stretching here froze the picture)
-    fps = _fps(scene) * _state["speed"]                     # (picture frames per second at speed)
+    # (at project time, not sped up: the device speeds up the whole sequence as it plays)
+    fps = _fps(scene)
     begin = (first - _state["origin"]) / fps
     end = (last + 1 - _state["origin"]) / fps
-    _state["seq"].add(sound, begin, end, 0.0)
+    _state["seq"].add(source, begin, end, 0.0)
     _state["next"], _state["n"] = last + 1, _state["n"] + 1
     return True
 
@@ -309,12 +308,16 @@ def start(context, speed):
                   t0=time.monotonic(), scene=scene.name)
     try:
         import aud
-        seq = aud.Sequence(2, 48000.0, _fps(scene) * speed, False)
+        # Pieces go into ONE sequence at project time and the whole of it is
+        # sped up as it plays (Ollie: "lots of crackling": each piece used to
+        # be sped up on its own, came out a little long and was cut off
+        # mid-wave: a click at every join; one stretch has no joins).
+        seq = aud.Sequence(2, float(_RATE), _fps(scene), False)
         _state["seq"] = seq
         t = time.monotonic()
         _add_chunk(context)                       # (the first piece now, the rest while it plays)
         _log(f"start at frame {scene.frame_current}, {speed:g}x: first piece mixed in {time.monotonic() - t:.2f} s")
-        _state["handle"] = aud.Device().play(seq)
+        _state["handle"] = aud.Device().play(stretched(seq, speed) if speed != 1.0 else seq)
         bpy.app.timers.register(_feed, first_interval=0.1)
     except Exception as err:             # no sound device / nothing to mix: picture only
         print("Plastron: speed playback without sound:", err)
