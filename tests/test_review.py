@@ -102,17 +102,42 @@ def steps():
     peak = np.argmax(np.abs(np.fft.rfft(piece))) * rate / len(piece)
     h.check("2x: half as long, same pitch", abs(len(data) / rate - mix_seconds / 2) < 0.3 and abs(peak - 330) < 15,
             (len(data) / rate, mix_seconds / 2, peak))
+    with h.override('SEQUENCE_EDITOR'):
+        piece = speed.mixdown(bpy.context, 1, 24)
+    h.check("a piece of the mix: only those frames (1 s)",
+            abs(aud.Sound(piece).length / 48000 - 1.0) < 0.05 and (sc.frame_start, sc.frame_end) != (1, 24),
+            aud.Sound(piece).length / 48000)
     base = sc.render.fps_base
     sc.frame_current = 1
+    import time
+    t0 = time.monotonic()
+    with h.override('SEQUENCE_EDITOR'):
+        bpy.ops.plastron.play_speed(speed=2.0)
+    for _ in range(4):                       # (short waits: the test's long ones hold up other timers)
+        yield 0.1
+    moved = sc.frame_current - 1
+    should = min(sc.frame_end - 1, (time.monotonic() - speed._state["t0"]) * fps * 2)
+    late = 0.4 * fps * 2                     # (under Xvfb the loop runs timers ~5x a second)
+    h.check("playing at 2x: the playhead moves twice as fast, the project's own sound muted, its rate untouched",
+            should - late <= moved <= should + 1 and moved > 0 and not sc.use_audio
+            and abs(sc.render.fps_base - base) < 1e-9, (moved, should))
     with h.override('SEQUENCE_EDITOR'):
         bpy.ops.plastron.play_speed(speed=2.0)
     yield 0.4
-    h.check("playing at 2x: picture twice as fast, the project's own sound muted",
-            abs(sc.render.fps_base - base / 2) < 1e-6 and not sc.use_audio)
+    stopped = sc.frame_current
+    yield 0.3
+    h.check("...and pressing it again stops it and puts the sound back",
+            sc.use_audio and sc.frame_current == stopped and not speed._state["active"])
+    sc.frame_current = 1
     with h.override('SEQUENCE_EDITOR'):
-        bpy.ops.plastron.play_speed(speed=2.0)
+        bpy.ops.plastron.play_speed(speed=1.5)
+    for _ in range(3):
+        yield 0.1
+    with h.override('SEQUENCE_EDITOR'):
+        bpy.ops.screen.animation_play()
     yield 0.4
-    h.check("...and stopping puts it all back", abs(sc.render.fps_base - base) < 1e-6 and sc.use_audio)
+    h.check("Space while playing at speed stops it all",
+            not speed._state["active"] and not bpy.context.screen.is_animation_playing and sc.use_audio)
     h.screenshot("timeline_header")
 
     # --- Board view: the panels as cards; drag to reorder.

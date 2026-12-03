@@ -478,6 +478,13 @@ Plastron/
   (timeline.pause_prefetch at the drag's start; back on from a timer once no
   drag runs, and after undo / redo) and skip a pen's in-between moves
   (Ollie: "moving images has become very slow in the viewport").
+- Writing a property, even to the value it already has, is a scene change
+  (depsgraph_update_post): a timeline listener that writes on every
+  refresh makes the timeline refresh forever. Compare before writing.
+- Changing scene.render.fps_base makes Blender re-evaluate every animated
+  sound strip's volume over the whole range (seconds with many keyed clips).
+- Long yields in tests (yield 0.8) hold up other bpy.app.timers under
+  Xvfb; wait for a timer's effect with several short yields.
 - Window.modal_operators lists running modal operators (placement waits
   while a TRANSFORM_OT_* drag runs).
 - Strip.split copies Plastron's PointerProperties (voice takes, panel data).
@@ -1501,6 +1508,15 @@ Plastron/
   board track's panels (active video track, else first with panels) as
   cards; drag to reorder (one after another from the first's start, lengths
   kept), click = playhead there, double-click = back to the timeline.
+- Speed playback (1.5x / 2x) no longer changes fps_base (Ollie: the
+  buttons "don't work"): changing it makes Blender redo every animated
+  sound's volume over the whole project (11 s each way after Level Voice),
+  and the whole project's sound was mixed first (minutes for an hour).
+  Now a timer moves the playhead at speed x fps (frames dropped to keep
+  time) and the sound is mixed SPEED_CHUNK_SECONDS (6) at a time (scene
+  range set to the piece for sound.mixdown), each piece added to an
+  aud.Sequence the device is already playing (stretched as it plays, not
+  cached). Pressing it again / Space stops it.
 - Stage 7 (export, File menu): Export Animatic (MP4, H.264 + AAC, 1920×1080;
   panels re-flattened at that size from their start state, project render
   settings put back), Export Panel Sheet (PDF written by hand, A4 landscape,
@@ -1817,6 +1833,14 @@ Plastron/
   curves themselves, and keys are written in one go (foreach_set; one
   keyframe_insert per point took seconds on a long clip). ~0.12 s per
   edit; tests/test_perf_level.py (PLASTRON_LEVEL_MINUTES=60 for the hour).
+  Then playback / navigation "extremely slow": a refresh LOOP. A short
+  piece lying between two curve points had no point inside it, so
+  fades.write took it for "no gain" and set its plain volume every
+  refresh; writing even the same value is a scene change, so the timeline
+  refreshed again (~10x a second, forever). Now a piece's curve counts
+  whenever it has one (its value at the edges, interpolated), and values
+  are only written when they differ. tests/test_perf_playback.py checks a
+  levelled project sits still (no refresh after refresh).
 - Creature voices (Sound Tools > Creature Voice menu; CREATURES in
   config/audio.py: Ogre, Goblin, Demon, Robot = the voice at dry_db + layers
   (semitones, dB)): the whole recording baked with audaspace

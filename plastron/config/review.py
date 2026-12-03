@@ -28,6 +28,8 @@ SHORT_COLOR = "#de7520cc"
 # at its normal pitch (the sound is time-stretched, the picture plays at
 # fps x speed; everything is put back when playback stops).
 SPEEDS = (1.0, 1.5, 2.0)
+SPEED_CHUNK_SECONDS = 6     # sound mixed this much at a time (project seconds), a piece ahead
+                            # while it plays (mixing a whole hour first took minutes)
 
 # Temp sounds (timeline header: Sounds): placeholder effects from a folder
 # in Plastron's settings ("plastron_sounds/", subfolders = tags). Added at the

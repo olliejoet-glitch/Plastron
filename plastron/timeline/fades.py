@@ -164,10 +164,13 @@ def write(scene, strip, base=None):
     extra = sorted({f for pts in gains.values() for f, _g in pts if s <= f <= e})
     path = strip.path_from_id(prop)
     _remove(scene, path)
-    if prop == "volume":
+    if prop == "volume" and strip.get("plastron_volume_now") != base:
         strip["plastron_volume_now"] = base
-    if not fin and not fout and not extra:
-        setattr(strip, prop, base)
+    if not fin and not fout and not any(gains.values()):
+        # (Only when it differs: writing even the same value counts as a scene change,
+        # so the timeline refreshed, wrote it again... ~10x a second after Level Voice.)
+        if abs(getattr(strip, prop) - base) > 1e-6:
+            setattr(strip, prop, base)
         if SIG in strip:
             del strip[SIG]
         return
