@@ -109,5 +109,16 @@ def steps():
     h.check("1.5x: raising the volume mixes the sound still to come again, louder",
             before and after and 3.0 < newest / max(max(before), 1e-9) < 4.5, (before, newest))
 
+    # A project saved while Blender's frames-ahead reading was off (speed
+    # playback, a drag, a crash's autosave) plays slowly for good: Plastron
+    # puts it back on when a project opens (Ollie: "slow at normal speed too").
+    sc = bpy.context.scene
+    sc.sequence_editor.use_prefetch = False
+    path = os.path.join(bpy.app.tempdir, "prefetch_off.blend")
+    bpy.ops.wm.save_as_mainfile(filepath=path)
+    bpy.ops.wm.open_mainfile(filepath=path)
+    yield 1.0
+    h.check("a project saved with frames-ahead reading off opens with it back on",
+            bpy.context.scene.sequence_editor.use_prefetch)
 
 h.run(steps())

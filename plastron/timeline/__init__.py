@@ -52,6 +52,12 @@ def _on_load(scene):
         scene.tool_settings.use_snap_sequencer = project_defaults.SNAPPING
         snapping.configure_native(scene)
         events.emit("project_created", scene)
+    # Blender's frames-ahead (prefetch) is switched off for drags / speed
+    # playback and saved with the project: one saved (or autosaved, or
+    # recovered after a crash) while it was off played slowly for good
+    # (Ollie: "slow at normal speed too"). Plastron always wants it on.
+    _paused.clear()
+    _prefetch_back()
     events.clips_changed(scene)
 
 

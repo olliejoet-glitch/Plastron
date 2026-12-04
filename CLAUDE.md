@@ -1562,6 +1562,10 @@ Plastron/
   mixes again from where the sound is (speed._remix, 0.15 s after a slider
   settles). At 1x Blender plays changes straight away (tests/
   test_volume_heard.py: plain, faded, levelled, while playing).
+  Prefetch is saved with the project: one saved / autosaved / recovered
+  while it was off (speed playback, a drag) played slowly for good (Ollie:
+  "slow at normal speed too"). Plastron puts it back on at every load and
+  whenever speed playback stops (never only "as it was").
 - Stage 7 (export, File menu): Export Animatic (MP4, H.264 + AAC, 1920×1080;
   panels re-flattened at that size from their start state, project render
   settings put back), Export Panel Sheet (PDF written by hand, A4 landscape,

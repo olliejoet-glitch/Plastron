@@ -386,7 +386,7 @@ def stop(scene=None):
         scene.render.fps_base = _state["fps_base"]
     scene.use_audio = _state["use_audio"]
     sed = scene.sequence_editor
-    if sed is not None and _state.get("prefetch") and not sed.use_prefetch:
+    if sed is not None and not sed.use_prefetch:      # (always back on: Plastron never wants it off)
         sed.use_prefetch = True
     _state["prefetch"] = None
     _state.update(active=False, handle=None, speed=1.0, seq=None, entries=[])
