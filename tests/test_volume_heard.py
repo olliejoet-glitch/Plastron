@@ -86,5 +86,28 @@ def steps():
     yield 0.3
     h.check("raised while playing: heard louder", 3.5 < loud(a, b) / max(base, 1e-9) < 4.5, (base, loud(a, b)))
 
+    # At 1.5x the sound is mixed up to two pieces ahead: a change is mixed in
+    # again straight away, not heard 8-12 s later.
+    track.volume = 1.0
+    sc = bpy.context.scene
+    sc.frame_current = clips.start(clip)
+    for _ in range(3):
+        yield 0.1
+    with h.override('SEQUENCE_EDITOR'):
+        speed.start(bpy.context, 1.5)
+    for _ in range(4):
+        yield 0.1
+    rms = lambda src: float(np.sqrt(np.mean(src.data().astype(np.float64) ** 2)))
+    before = [rms(src) for _f, _e, src in speed._state["entries"]]
+    track.volume = 4.0
+    for _ in range(6):
+        yield 0.1
+    after = speed._state["entries"]
+    newest = rms(after[-1][2]) if after else 0.0
+    speed.stop(sc)
+    track.volume = 1.0
+    h.check("1.5x: raising the volume mixes the sound still to come again, louder",
+            before and after and 3.0 < newest / max(max(before), 1e-9) < 4.5, (before, newest))
+
 
 h.run(steps())

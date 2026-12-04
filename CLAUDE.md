@@ -1556,6 +1556,12 @@ Plastron/
   project time and the device plays that sequence sped up as a whole
   (aud.Sequence has timeStretchPitchScale; its reader picks up entries
   added while it plays): no joins for the stretcher.
+  A volume / mute / solo change while playing at speed (Ollie: "sometimes
+  when I raise the volume I don't actually hear any difference": up to two
+  pieces, 8-12 s, were already mixed) drops the pieces not yet heard and
+  mixes again from where the sound is (speed._remix, 0.15 s after a slider
+  settles). At 1x Blender plays changes straight away (tests/
+  test_volume_heard.py: plain, faded, levelled, while playing).
 - Stage 7 (export, File menu): Export Animatic (MP4, H.264 + AAC, 1920×1080;
   panels re-flattened at that size from their start state, project render
   settings put back), Export Panel Sheet (PDF written by hand, A4 landscape,

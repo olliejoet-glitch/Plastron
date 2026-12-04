@@ -186,9 +186,54 @@ def _add_chunk(context):
     fps = _fps(scene)
     begin = (first - _state["origin"]) / fps
     end = (last + 1 - _state["origin"]) / fps
-    _state["seq"].add(source, begin, end, 0.0)
+    entry = _state["seq"].add(source, begin, end, 0.0)
+    _state.setdefault("entries", []).append((first, entry, source))
     _state["next"], _state["n"] = last + 1, _state["n"] + 1
     return True
+
+
+def _on_mix_changed(scene=None, **_info):
+    """(Slider drags change the mix many times a second: re-mix once they settle.)"""
+    if not _state["active"]:
+        return
+    if bpy.app.timers.is_registered(_remix):
+        bpy.app.timers.unregister(_remix)
+    bpy.app.timers.register(_remix, first_interval=0.15)
+
+
+def _remix():
+    """A volume / mute / solo changed while playing at speed (Ollie:
+    "sometimes when I raise the volume I don't actually hear any
+    difference": up to two pieces, 8-12 s, were already mixed): the pieces
+    not yet heard are dropped and mixed again from where the sound is now."""
+    if not _state["active"] or _state["seq"] is None:
+        return None
+    scene = bpy.data.scenes.get(_state["scene"])
+    if scene is None:
+        return None
+    fps = _fps(scene)
+    now = _state["origin"] + int((time.monotonic() - _state["t0"]) * fps * _state["speed"]) + 1
+    if now > _state["end"]:
+        return None
+    kept = []
+    for first, entry, source in _state.get("entries", []):
+        if first + _chunk_frames(scene) > now:                 # (playing now or still to come)
+            try:
+                _state["seq"].remove(entry)
+            except Exception:
+                pass
+        else:
+            kept.append((first, entry, source))
+    _state["entries"] = kept
+    _state["next"] = now
+    try:
+        window = bpy.context.window_manager.windows[0]
+        with bpy.context.temp_override(window=window, scene=scene):
+            _add_chunk(bpy.context)                            # (straight away: no gap)
+    except Exception as err:
+        _log("re-mix failed:", err)
+    _log(f"volume changed: sound mixed again from frame {now}")
+    return None
 
 
 def _log(*parts):
@@ -301,7 +346,7 @@ def start(context, speed):
     _state["prefetch"] = sed.use_prefetch if sed is not None else None
     if sed is not None and sed.use_prefetch:
         sed.use_prefetch = False
-    _state.update(logged=False, slow_sound=False, slow_n=0)
+    _state.update(logged=False, slow_sound=False, slow_n=0, entries=[])
     _state.update(active=True, handle=None, fps_base=scene.render.fps_base,
                   use_audio=scene.use_audio, sync=scene.sync_mode, speed=speed, seq=None,
                   origin=scene.frame_current, next=scene.frame_current, end=scene.frame_end, n=0,
@@ -344,7 +389,7 @@ def stop(scene=None):
     if sed is not None and _state.get("prefetch") and not sed.use_prefetch:
         sed.use_prefetch = True
     _state["prefetch"] = None
-    _state.update(active=False, handle=None, speed=1.0, seq=None)
+    _state.update(active=False, handle=None, speed=1.0, seq=None, entries=[])
     for timer in (_feed, _picture):
         if bpy.app.timers.is_registered(timer):
             bpy.app.timers.unregister(timer)
@@ -450,8 +495,9 @@ def register():
     handlers.add("animation_playback_pre", _before_playback)
     handlers.add("save_pre", _before_save)
     handlers.on_load(_on_load)
-    from ...timeline import header
+    from ...timeline import events, header
     header.add_section(draw_header)
+    events.listen("mix_changed", _on_mix_changed)
 
 
 def unregister():
