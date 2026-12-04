@@ -72,6 +72,54 @@ def _put_back(scene, swapped):
             strip.transform.scale_x, strip.transform.scale_y = sx, sy
 
 
+# Clips that bring their own pixels (scaled with the frame); the others
+# (titles, colours, adjustments, effects) are drawn at the render size.
+_SOURCED = {'IMAGE', 'MOVIE', 'SCENE', 'MOVIECLIP', 'MASK'}
+
+
+def _frame_scale(scene, size):
+    """Blender places clips in PIXELS of the project frame: rendering at
+    another size (1080p of a 4K project) would crop the middle instead of
+    shrinking it (Ollie's 1080p export came out zoomed in 2x). Its own
+    resolution_percentage shrinks properly but is a whole number (720p of
+    4K = 33.33 %), so every picture clip's position and size (titles: font
+    size) is scaled by export / project width for the render. Returns what
+    to put back ({name: values}); nothing when the size is the project's or
+    has another shape (Shorts places its clips itself)."""
+    r = scene.render
+    W, H = r.resolution_x, r.resolution_y
+    w, h = size
+    sed = scene.sequence_editor
+    if sed is None or (w, h) == (W, H) or abs(w / W - h / H) > 0.01:
+        return {}
+    k = w / W
+    saved = {}
+    for s in sed.strips_all:
+        t = getattr(s, "transform", None)
+        if s.type == 'SOUND' or t is None:
+            continue
+        saved[s.name] = (t.offset_x, t.offset_y, t.scale_x, t.scale_y,
+                         getattr(s, "font_size", None))
+        t.offset_x, t.offset_y = t.offset_x * k, t.offset_y * k
+        if s.type in _SOURCED:
+            t.scale_x, t.scale_y = t.scale_x * k, t.scale_y * k
+        if saved[s.name][4] is not None:
+            s.font_size = s.font_size * k
+    return saved
+
+
+def _frame_put_back(scene, saved):
+    sed = scene.sequence_editor
+    for name, (ox, oy, sx, sy, font) in saved.items():
+        s = sed.strips_all.get(name) if sed else None
+        if s is None:
+            continue
+        t = s.transform
+        t.offset_x, t.offset_y, t.scale_x, t.scale_y = ox, oy, sx, sy
+        if font is not None:
+            s.font_size = font
+
+
 def _settings(scene):
     r = scene.render
     f = r.ffmpeg
@@ -121,6 +169,7 @@ def export(context, path, size=None, frames=None, codec=None, quality=None, audi
     def finish():
         try:
             scene.frame_start, scene.frame_end = range_saved
+            _frame_put_back(scene, framed)
             _put_back(panel_scene, swapped)
             _restore(scene, saved)
         finally:
@@ -129,9 +178,11 @@ def export(context, path, size=None, frames=None, codec=None, quality=None, audi
                 after()
 
     swapped = {}
+    framed = {}
     started = False
     try:
         swapped = _panel_frames(panel_scene, folder, panel_size or size)
+        framed = _frame_scale(scene, size)
         r = scene.render
         r.resolution_x, r.resolution_y = size
         r.resolution_percentage = 100
@@ -167,8 +218,10 @@ def still(context, path, size):
     saved = _settings(scene)
     folder = tempfile.mkdtemp(prefix="plastron_still_")
     swapped = _panel_frames(scene, folder, size)
+    framed = {}
     r = scene.render
     try:
+        framed = _frame_scale(scene, size)
         r.resolution_x, r.resolution_y = size
         r.resolution_percentage = 100
         r.use_sequencer = True
@@ -179,6 +232,7 @@ def still(context, path, size):
         r.filepath = path
         bpy.ops.render.render(write_still=True)
     finally:
+        _frame_put_back(scene, framed)
         _put_back(scene, swapped)
         _restore(scene, saved)
         shutil.rmtree(folder, ignore_errors=True)

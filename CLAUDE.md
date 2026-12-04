@@ -363,6 +363,9 @@ Plastron/
   never do heavy work right after a stroke.
 - `clips._set` must MOVE content for a pure shift (content_start += d):
   moving handles instead trims, which slides a sound clip's audio.
+- Sequencer clips sit in pixels of the project frame: changing
+  resolution_x / y for a render crops / zooms them; resolution_percentage
+  scales everything (whole numbers only).
 - Blender 5 video output: set `image_settings.media_type = 'VIDEO'` before
   `file_format = 'FFMPEG'` (the enum item isn't there otherwise).
 - In camera view, test screenshots are stale until a mouse move + redraw +
@@ -1571,6 +1574,14 @@ Plastron/
   settings put back), Export Panel Sheet (PDF written by hand, A4 landscape,
   3×2 grid, number / name / status / length / note / script under each),
   Export Shot List (CSV). config/export.py.
+- Exports at another size than the project's (Ollie: a 1080p export of
+  his 4K project came out zoomed in 2x, edges cut off, after a 2 h render):
+  Blender places clips in PIXELS of the frame, so a smaller render crops
+  the middle. For the render every clip's offset (and a picture clip's
+  scale; a title's font size) is multiplied by export / project width,
+  then put back (animatic._frame_scale; Blender's resolution_percentage
+  shrinks right but is a whole number: 720p of 4K = 33.33 %). Same shape
+  only: Shorts places its clips itself. tests/test_export_framing.py.
 - Exports re-make panels at the export size: the clip's scale is divided by
   the size change (the cached PNG's width read from its header: Blender's
   orig_width keeps the last picture shown), then put back. (Was missing:
