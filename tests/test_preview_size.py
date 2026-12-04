@@ -42,9 +42,28 @@ def steps():
         yield 0.1
         if not proxies.missing(video):
             break
-    h.check("placed footage gets 25 % copies as well as 50 % (Ollie: 25 % decoded his 4K footage every frame)",
-            proxies.has_copy(video, 'PROXY_25') and proxies.has_copy(video, 'PROXY_50'),
-            proxies.proxy_files(video))
+    import os as _os
+    f50 = proxies._file(video, "build_50")
+    f25 = proxies._file(video, "build_25")
+    h.check("placed footage gets its 50 % copies (and not 25 % ones it may never need)",
+            _os.path.exists(f50) and not _os.path.exists(f25), (f50, f25))
+    made50 = _os.path.getmtime(f50)
+    # 25 % chosen the first time: its copies are made first, then it switches.
+    with h.override('SEQUENCE_EDITOR'):
+        bpy.ops.plastron.preview_size(size='PROXY_25')
+    h.check("25 % without its copies: stays at 50 % while they're made", space.proxy_render_size == 'PROXY_50')
+    h.check("...only the missing copies are made (Ollie: \"kinda slow again\": every copy was remade)",
+            not video.proxy.use_overwrite)
+    h.redraw()
+    yield 0.3
+    h.screenshot("preview_size_making")
+    for _ in range(300):
+        yield 0.1
+        if space.proxy_render_size == 'PROXY_25':
+            break
+    h.check("...then switches to 25 % once they're ready",
+            space.proxy_render_size == 'PROXY_25' and proxies.has_copy(video, 'PROXY_25'), space.proxy_render_size)
+    h.check("...and the 50 % copy wasn't made again", _os.path.getmtime(f50) == made50)
     sc.frame_current = 10
     for rate in (1.0, 1.5):
         with h.override('SEQUENCE_EDITOR'):
@@ -65,22 +84,6 @@ def steps():
         yield 0.5
     with h.override('SEQUENCE_EDITOR'):
         bpy.ops.plastron.play_speed(speed=1.0)
-        bpy.ops.plastron.preview_size(size='PROXY_50')
-    # A size whose copies aren't made yet: they're made first, then it switches.
-    import os as _os
-    _os.remove(proxies.proxy_files(video)[0])
-    with h.override('SEQUENCE_EDITOR'):
-        bpy.ops.plastron.preview_size(size='PROXY_25')
-    h.check("25 % without its copies: stays at 50 % while they're made", space.proxy_render_size == 'PROXY_50')
-    h.redraw()
-    yield 0.3
-    h.screenshot("preview_size_making")
-    for _ in range(300):
-        yield 0.1
-        if space.proxy_render_size == 'PROXY_25':
-            break
-    h.check("...then switches to 25 % once they're ready",
-            space.proxy_render_size == 'PROXY_25' and proxies.has_copy(video, 'PROXY_25'), space.proxy_render_size)
 
 
 h.run(steps())

@@ -21,7 +21,8 @@ STILL_SECONDS = 5.0
 # (made in the background when a video is added: lighter for 4K), 'SCENE' =
 # the project's own preview size.
 PREVIEW_SIZE = 'PROXY_50'
-PROXY_BUILD = ("build_25", "build_50")   # which copies are made (build_25 / 50 / 75 / 100)
+PROXY_BUILD = ("build_50",)          # copies made for all footage (build_25 / 50 / 75 / 100);
+                                     # other sizes only when chosen in the size menu
 # The preview header's size menu: (Blender's proxy_render_size, label).
 # A size with copies (PROXY_BUILD) plays from them; Ollie: 25 % "crashing
 # plastron, especially at 1.5x": there were no 25 % copies, so Blender

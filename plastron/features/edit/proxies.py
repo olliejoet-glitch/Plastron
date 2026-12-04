@@ -20,20 +20,48 @@ from ...timeline import clips, ripple
 SIZES = {"build_25": "25", "build_50": "50", "build_75": "75", "build_100": "100"}
 
 
-def proxy_files(strip):
-    """Where Blender keeps (or will keep) this clip's preview copies."""
+def _folder(strip):
     if strip.proxy.use_proxy_custom_directory:
         folder = bpy.path.abspath(strip.proxy.directory)
     else:
         folder = os.path.join(os.path.dirname(bpy.path.abspath(strip.filepath)), "BL_proxy")
-    folder = os.path.join(folder, os.path.basename(strip.filepath))
-    return [os.path.join(folder, f"proxy_{SIZES[a]}.avi") for a in cfg.PROXY_BUILD]
+    return os.path.join(folder, os.path.basename(strip.filepath))
+
+
+def _file(strip, key):
+    return os.path.join(_folder(strip), f"proxy_{SIZES[key]}.avi")
 
 
 def _key(size):
-    """'PROXY_25' -> 'build_25' (None: a size without copies)."""
+    """'PROXY_25' -> 'build_25' (None: a size without copies: the original)."""
     key = "build_" + size.split("_")[-1] if size.startswith("PROXY_") else None
-    return key if key in cfg.PROXY_BUILD else None
+    return key if key in SIZES and key != "build_100" else None
+
+
+def _shown_keys():
+    """Copies the open previews are set to use."""
+    out = set()
+    for window in bpy.context.window_manager.windows:
+        for area in window.screen.areas:
+            if area.type == 'SEQUENCE_EDITOR' and area.spaces[0].view_type == 'PREVIEW':
+                key = _key(area.spaces[0].proxy_render_size)
+                if key:
+                    out.add(key)
+    return out
+
+
+def wanted(extra=None):
+    """Sizes of copies footage should have: PROXY_BUILD, the size the
+    preview shows, and extra (a size just chosen)."""
+    out = set(cfg.PROXY_BUILD) | _shown_keys()
+    if extra:
+        out.add(extra)
+    return out
+
+
+def proxy_files(strip, keys=None):
+    """Where Blender keeps (or will keep) this clip's preview copies."""
+    return [_file(strip, k) for k in sorted(keys if keys is not None else wanted())]
 
 
 def has_copy(strip, size):
@@ -43,13 +71,13 @@ def has_copy(strip, size):
         return True
     if not os.path.exists(bpy.path.abspath(strip.filepath)):
         return True
-    return getattr(strip.proxy, key) and os.path.exists(proxy_files(strip)[cfg.PROXY_BUILD.index(key)])
+    return getattr(strip.proxy, key) and os.path.exists(_file(strip, key))
 
 
-def missing(strip):
+def missing(strip, extra=None):
     return (strip.type == 'MOVIE' and strip.use_proxy and cfg.PREVIEW_SIZE != 'SCENE'
             and os.path.exists(bpy.path.abspath(strip.filepath))
-            and not all(os.path.exists(p) for p in proxy_files(strip)))
+            and not all(os.path.exists(p) for p in proxy_files(strip, wanted(extra))))
 
 
 def stale(strip):
@@ -67,26 +95,33 @@ def building(scene):
     sed = scene.sequence_editor if scene else None
     for sc_name, name in _building:
         strip = sed.strips_all.get(name) if sed and sc_name == scene.name else None
-        if strip is not None and missing(strip):
+        if strip is not None and missing(strip, _wanted.get("key")):
             left.add((sc_name, name))
     _building.intersection_update(left | {b for b in _building if b[0] != (scene.name if scene else "")})
     return len(left)
 
 
-def build(scene, strips):
+def build(scene, strips, extra=None):
     """Have Blender make the preview copies of these clips (in the
-    background). Returns how many were started."""
-    todo = [s for s in strips if missing(s) or stale(s)]
+    background; extra: a size key just chosen). Only copies that are
+    missing are made (Ollie: "kinda slow again": a left-on overwrite
+    remade every copy); all of them only when their quality is raised.
+    Returns how many were started."""
+    todo = [s for s in strips if missing(s, extra) or stale(s)]
     over = ripple._timeline_override()
     if not todo or over is None:
         return 0
+    want = wanted(extra)
     for s in todo:
-        for attr in SIZES:                         # (older clips: copies at every PROXY_BUILD size)
-            if getattr(s.proxy, attr) != (attr in cfg.PROXY_BUILD):
-                setattr(s.proxy, attr, attr in cfg.PROXY_BUILD)
-        if s.proxy.quality < cfg.PROXY_QUALITY:
+        upgrade = s.proxy.quality < cfg.PROXY_QUALITY
+        for attr in SIZES:                         # (sizes wanted + those already made, so they play)
+            on = attr in want or (attr != "build_100" and os.path.exists(_file(s, attr)))
+            if getattr(s.proxy, attr) != on:
+                setattr(s.proxy, attr, on)
+        if upgrade:
             s.proxy.quality = cfg.PROXY_QUALITY
-            s.proxy.use_overwrite = True           # (the old, blockier copies are replaced)
+        if s.proxy.use_overwrite != upgrade:       # (only the old, blockier copies are replaced)
+            s.proxy.use_overwrite = upgrade
     sed = clips.editor(scene)
     was = {s: s.select for s in sed.strips_all}
     for s in was:
@@ -146,8 +181,8 @@ def set_size(scene, size):
     footage = [s for s in clips.editor(scene).strips_all if s.type == 'MOVIE'] if scene.sequence_editor else []
     lacking = [s for s in footage if not has_copy(s, size)]
     if lacking:
-        build(scene, lacking)
-        _wanted.update(size=size, scene=scene.name)
+        _wanted.update(size=size, scene=scene.name, key=_key(size))
+        build(scene, lacking, _key(size))
         if not bpy.app.timers.is_registered(_switch_when_ready):
             bpy.app.timers.register(_switch_when_ready, first_interval=1.0)
         return len(lacking)

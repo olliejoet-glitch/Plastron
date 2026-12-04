@@ -1652,11 +1652,15 @@ Plastron/
   the display size to 25% is crashing plastron, especially when 1.5x speed
   is chosen": only 50 % copies were made, and a size without copies makes
   Blender decode the ORIGINAL footage at every frame (4K, and at 1.5x every
-  frame a seek). Now 25 % and 50 % copies are made (PROXY_BUILD; older
-  footage gets the 25 % ones when the project opens), and choosing a size
-  whose copies aren't there yet keeps the current one, has them made and
-  switches once they're ready (header: "50% (making 25%...)"); the
-  frames-ahead thread is paused for the switch.
+  frame a seek). Now choosing a size whose copies aren't there yet keeps
+  the current one, has them made and switches once they're ready (header:
+  "50% (making 25%...)"); the frames-ahead thread is paused for the switch.
+  Footage gets PROXY_BUILD (50 %) copies, plus the size the preview shows
+  (proxies.wanted); other sizes only when chosen. Only MISSING copies are
+  made (Ollie: "kinda slow again" after 25 % copies were made for all his
+  footage at open: use_overwrite, left on by an earlier quality upgrade,
+  remade every 50 % copy too): use_overwrite is on only for a quality
+  upgrade, and a clip's size flags = sizes wanted + copies already made.
   Playback meter (Ollie: "still low fps, and
   janky"): the video preview header shows "Making preview copies (n)..."
   while they build and, while playing, the frames really drawn per second
