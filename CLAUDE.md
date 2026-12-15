@@ -1154,6 +1154,16 @@ Plastron/
   is checked (each area the editor it should be) and, if it fails,
   Plastron's own layout is built and that mode is no longer kept; "<kind>#n"
   gets that kind's settings.
+  Then Storyboard came up as FIVE canvases (Ollie, a project open): the
+  start-up rebuild runs from a timer and opening a project (Open Recent,
+  crash recovery) cancels timers, so a rebuild cut off mid-split left every
+  area a copy of the canvas. Now the layouts being rebuilt are remembered
+  and the load starts them again from scratch (layout_memory._on_load), and
+  every project load repairs a mode whose screen isn't usable (repair():
+  the kept layout, else Plastron's own). A repaired timeline's track-header
+  column is Blender's default width until the next start (widening it needs
+  simulated events). restore_steps' own run_on_load is ignored there
+  (_own_load). tests/test_layout_interrupted.py.
 - Theme: dark teal, orange (selection/active) and blue (playhead/secondary),
   sampled from Ollie's Blender theme.
 - Camera moves (stage 6): the scene camera never moves (no keyframes, no

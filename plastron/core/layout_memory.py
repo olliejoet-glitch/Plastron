@@ -271,25 +271,45 @@ def restore_steps(window, layouts):
     finally:
         _busy[0] = False
     from . import handlers                                     # (features set their areas up again)
-    handlers.run_on_load()
+    _own_load[0] = True
+    try:
+        handlers.run_on_load()
+    finally:
+        _own_load[0] = False
 
 
+_own_load = [False]      # (restore_steps re-running the on-load handlers: not a project opening)
 _running = [False]       # (a layout being put back from a timer: tests wait for it)
+_wanted = {}             # the layouts being put back ({mode: tree}): started again if cut off
+_run_id = [0]
 
 
 def running():
     return _running[0]
 
 
-def _run(steps, first_interval):
+def _run(steps, first_interval, layouts=None):
+    """Drive a restore generator from a timer. Opening a project cancels
+    timers: one cut off half way left every area a copy of the canvas (Ollie:
+    Storyboard as five canvases). So the layouts being built are remembered
+    and _on_load starts them again from the beginning."""
+    _run_id[0] += 1
+    me = _run_id[0]
+    _wanted.clear()
+    _wanted.update(layouts or {})
+
     def tick():
+        if me != _run_id[0]:                # (a newer run took over)
+            return None
         try:
             wait = next(steps)
         except StopIteration:
             _running[0] = False
+            _wanted.clear()
             return None
         except Exception as err:            # never leave Plastron broken over a layout
             _busy[0] = _running[0] = False
+            _wanted.clear()
             print("Plastron layout: couldn't put the layout back:", err)
             return None
         return wait or 0.05
@@ -297,11 +317,39 @@ def _run(steps, first_interval):
     bpy.app.timers.register(tick, first_interval=first_interval)
 
 
+def _start(layouts, first_interval):
+    layouts = dict(layouts)
+    _run(restore_steps(bpy.context.window_manager.windows[0], layouts), first_interval, layouts)
+
+
 def restore():
     """At start: put the kept layouts back (from a timer: needs the UI)."""
     layouts = user_settings.get(KEY) or {}
     if layouts:
-        _run(restore_steps(bpy.context.window_manager.windows[0], dict(layouts)), 0.3)
+        _start(layouts, 0.3)
+
+
+def broken_modes():
+    """Modes whose screen isn't a usable layout (lost its timeline, a second
+    canvas...: e.g. a rebuild cut off half way), not while maximised."""
+    out = []
+    for mode in cfg.MODES:
+        screen = _mode_screen(mode)
+        if screen is None or screen.show_fullscreen or any(a.width < 2 for a in screen.areas):
+            continue
+        tree = capture(screen, mode)
+        if tree is None or not usable(mode, tree):
+            out.append(mode)
+    return out
+
+
+def repair():
+    """Rebuild any broken mode (the kept layout if it's usable, else Plastron's own)."""
+    broken = broken_modes()
+    if broken:
+        kept = user_settings.get(KEY) or {}
+        print("Plastron layout: repairing", ", ".join(broken))
+        _start({m: kept.get(m, cfg.MODES[m]) for m in broken}, 0.3)
 
 
 def reset():
@@ -310,7 +358,7 @@ def reset():
     layouts = {mode: cfg.MODES[mode] for mode in cfg.MODES
                if (s := _mode_screen(mode)) is None or capture(s, mode) is None
                or not same_layout(capture(s, mode), cfg.MODES[mode])}
-    _run(restore_steps(bpy.context.window_manager.windows[0], layouts), 0.1)
+    _start(layouts, 0.1)
 
 
 def _tick():
@@ -331,6 +379,20 @@ def _on_load(_scene):
         _started[0] = True
         if not bpy.data.filepath:                # (Plastron starting, not a project opening)
             restore()
+            return
+    if _own_load[0]:
+        return
+    if _running[0]:
+        # A project opened while a layout was being put back: the load
+        # cancelled its timer half way. Start it again from the beginning.
+        _busy[0] = False
+        layouts = dict(_wanted)
+        print("Plastron layout: a project opened mid-rebuild; rebuilding", ", ".join(layouts) or "-")
+        if layouts:
+            _start(layouts, 0.3)
+            return
+        _running[0] = False
+    repair()
 
 
 def _on_save(*_args):
