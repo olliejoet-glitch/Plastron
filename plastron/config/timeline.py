@@ -34,6 +34,14 @@ SNAP_PX = 10
 # is made where it lands on EVERY ripple track (like resizing), or only on
 # the tracks it leaves / lands on (False).
 RIPPLE_MOVE_ALL_TRACKS = True
+# Dragging a clip along its own ripple track (Ollie: "ripple move, so I don't
+# have to select the entire timeline"):
+#   "move"    the clip takes everything after it along (right: a gap opens in
+#             front of it; left: the gap before it closes). Dropped past the
+#             middle of the clip before it, it goes in there (a reorder).
+#   "insert"  it's lifted out (its gap closes) and put in at the nearest cut.
+# Dropped on another track it's always "insert".
+RIPPLE_DRAG = "move"
 # ...and on a track WITHOUT ripple, a clip dropped on others cuts into them
 # (Resolve's overwrite: covered clips go, overlapped ones are trimmed, one
 # it lands inside is split). False: Blender's own (it slides to free space).

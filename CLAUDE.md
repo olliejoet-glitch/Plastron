@@ -765,6 +765,17 @@ Plastron/
   (ripple_move.clear: covered clips go, overlapped ones are trimmed (a
   video / sound keeps its footage in place), one it lands inside is split
   around it; OVERWRITE_ON_DROP in config/timeline.py).
+  Then RIPPLE MOVE (Ollie: "when I simply drag a clip with ripple edit on,
+  it should ripple move so I don't have to select the entire timeline"):
+  dragged along its OWN ripple track, a clip takes everything after it
+  (from its start, on every unlocked ripple track, with linked clips)
+  along by the same amount (ripple_move.plan_push; RIPPLE_DRAG "move" in
+  config/timeline.py, "insert" = the old lift-out-and-insert). Right: a
+  gap opens in front of it. Left: the gap before it closes, as far as every
+  track has room and never before the project's start; dropped a bit past
+  the previous clip's end it stops against it; dropped before that clip's
+  middle it's a reorder (insert at that cut, as before). Onto another track
+  and Alt+drag copies: insert as before.
 - R over the timeline: ripple on / off for the selected clip's track
   (else the active track) (plastron.track_ripple_toggle; R over the canvas
   stays the view rotate). Not shown live during the drag (Blender's preview is

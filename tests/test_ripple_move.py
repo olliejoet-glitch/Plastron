@@ -1,6 +1,8 @@
-"""Ripple for whole-clip drags: on a ripple track the gap a dragged clip
-leaves closes, and it goes in at the cut nearest where it's dropped (later
-clips move along); linked sounds follow; other tracks keep Blender's way."""
+"""Ripple for whole-clip drags: along its own ripple track a dragged clip
+takes everything after it along (ripple move: right opens a gap, left closes
+one; dropped well onto the clip before, it's a reorder); dropped on another
+ripple track it goes in at the nearest cut; linked sounds follow; tracks
+without ripple overwrite."""
 
 import os
 import sys
@@ -41,11 +43,44 @@ def plan_checks():
     out = rm.plan(old, {"B": (4, 126)}, {}, set(), set(), {})
     h.check("plan: no ripple on the track: nothing (Blender's own result stays)", out == {}, out)
 
+    # Ripple move (Ollie: "so I don't have to select the entire timeline").
+    gap = {"A": (4, 1, 49), "B": (4, 69, 117), "C": (4, 117, 165), "W": (2, 117, 165), "M": (1, 1, 300)}
+    out = rm.plan_push(gap, {"B": (4, 69 + 30)}, {}, {4, 2}, set(), {}, all_tracks=True)
+    h.check("push: dragged right, it and everything after it on the ripple tracks move along (music stays)",
+            out == {"B": (4, 99, 147), "C": (4, 147, 195), "W": (2, 147, 195)}, out)
+    out = rm.plan_push(gap, {"B": (4, 69 - 10)}, {}, {4, 2}, set(), {}, all_tracks=True)
+    h.check("push: dragged left into the gap before it: the gap closes that much, the rest follow",
+            out == {"B": (4, 59, 107), "C": (4, 107, 155), "W": (2, 107, 155)}, out)
+    out = rm.plan_push(gap, {"B": (4, 69 - 35)}, {}, {4, 2}, set(), {}, all_tracks=True)
+    h.check("push: ...dragged a bit past the clip before's end: it stops against it",
+            out == {"B": (4, 49, 97), "C": (4, 97, 145), "W": (2, 97, 145)}, out)
+    out = rm.plan_push(gap, {"B": (4, 69 - 60)}, {}, {4, 2}, set(), {}, all_tracks=True)
+    h.check("push: ...dropped well onto the clip before: a reorder (plan() does it)", out is None, out)
+    out = rm.plan_push(gap, {"B": (3, 69 + 30)}, {}, {4, 2}, set(), {}, all_tracks=True)
+    h.check("push: onto another track: not a ripple move", out is None, out)
+    out = rm.plan_push(gap, {"B": (4, 99)}, {}, {4, 2}, {2}, {}, all_tracks=True)
+    h.check("push: a locked track never moves", "W" not in out, out)
+    tight = dict(gap, V=(2, 30, 116))                      # another ripple track has only 1 frame of room
+    out = rm.plan_push(tight, {"B": (4, 69 - 10)}, {}, {4, 2}, set(), {}, all_tracks=True)
+    h.check("push: left only as far as every ripple track has room (sync kept)",
+            out == {"B": (4, 68, 116), "C": (4, 116, 164), "W": (2, 116, 164)}, out)
+    out = rm.plan_push(gap, {"A": (4, -20)}, {}, {4, 2}, set(), {}, all_tracks=True, floor=1)
+    h.check("push: not before the project's start", out == {}, out)
+    linked = {"A": (4, 1, 49), "B": (4, 49, 97), "Bs": (1, 49, 97), "C": (4, 97, 145), "Cs": (1, 97, 145)}
+    out = rm.plan_push(linked, {"B": (4, 69)}, {"Bs": ("B", 1)}, {4}, set(),
+                       {"B": ["Bs"], "Bs": ["B"], "C": ["Cs"], "Cs": ["C"]}, all_tracks=True)
+    h.check("push: linked sounds go along (its own and the later clips')",
+            out == {"B": (4, 69, 117), "Bs": (1, 69, 117), "C": (4, 117, 165), "Cs": (1, 117, 165)}, out)
+
 
 moved = [0]          # how far Blender's drag actually went (it snaps to edges on the way)
 
 
 def drag_clip(sc, strip, frames, reg, ch, keep_selection=False):
+    with h.override('SEQUENCE_EDITOR'):
+        bpy.ops.sequencer.view_all()
+    h.redraw()
+    yield 0.3
     if not keep_selection:                   # (as after a click on empty space)
         for s in clips.all_clips(sc):
             s.select = False
@@ -81,10 +116,11 @@ def steps():
     yield 0.5
     names = lambda: [s.name for s in sorted(clips.on_channel(bpy.context.scene, ch), key=clips.start)]  # noqa: E731
     spans = lambda: [(clips.start(s), clips.end(s)) for s in sorted(clips.on_channel(bpy.context.scene, ch), key=clips.start)]  # noqa: E731
-    yield from drag_clip(sc, b, 66, reg, ch)            # B's middle onto C's second half
-    h.check("dragging a panel past the next one on a ripple track swaps them, no gap",
-            names() == [a.name, c.name, b.name] and spans() == [(1, 49), (49, 97), (97, 145)],
-            (names(), spans()))
+    yield from drag_clip(sc, b, 66, reg, ch)            # B dragged right, over C
+    m = moved[0]
+    h.check("dragging a panel right on a ripple track: ripple move (it and the next go along, a gap opens)",
+            m > 0 and names() == [a.name, b.name, c.name] and spans() == [(1, 49), (49 + m, 97 + m), (97 + m, 145 + m)],
+            (names(), spans(), m))
     na, nb, nc = a.name, b.name, c.name
     h.key('Z', ctrl=True)
     yield 1.0
@@ -92,6 +128,12 @@ def steps():
     a, b, c = (sc.sequence_editor.strips_all[n] for n in (na, nb, nc))
     h.check("...one Ctrl+Z puts it back", names() == [na, nb, nc] and spans()[1] == (49, 97),
             (names(), spans()))
+    # Gaps opened, then closed by dragging left.
+    yield from drag_clip(sc, b, 40, reg, ch)
+    m = moved[0]
+    yield from drag_clip(sc, sc.sequence_editor.strips_all[nb], -(m + 30), reg, ch)
+    h.check("...dragged back left past the clip before's end: it stops against it, the gap closed",
+            names() == [na, nb, nc] and spans() == [(1, 49), (49, 97), (97, 145)], (names(), spans(), m, moved[0]))
     yield from drag_clip(sc, c, -110, reg, ch)          # C onto A's first half
     h.check("dragging a panel to the front: it goes in first, the rest move along",
             names() == [c.name, a.name, b.name] and spans() == [(1, 49), (49, 97), (97, 145)],
@@ -118,19 +160,25 @@ def steps():
         yield 0.3
     picked = [s_.name for s_ in clips.all_clips(sc) if s_.select]
     h.check("Shift+click picks two clips", sorted(picked) == sorted([first.name, second.name]), picked)
-    yield from drag_clip(sc, first, 120, reg, ch, keep_selection=True)   # drag the first past the third
-    h.check("dragging one of two selected clips moves both (the third closes up, they go in after it)",
-            names() == [order0[2], order0[0], order0[1]] and spans() == [(1, 49), (49, 97), (97, 145)],
-            (names(), spans(), order0))
+    yield from drag_clip(sc, first, 30, reg, ch, keep_selection=True)
+    m = moved[0]
+    h.check("dragging one of two selected clips: ripple move, both and the third go along",
+            m > 0 and names() == order0 and spans() == [(1 + m, 49 + m), (49 + m, 97 + m), (97 + m, 145 + m)],
+            (names(), spans(), order0, m))
+    yield from drag_clip(sc, sc.sequence_editor.strips_all[order0[0]], -(m + 15), reg, ch)
+    h.check("...and back to the start (no further than the project's start)", spans() == [(1, 49), (49, 97), (97, 145)],
+            (names(), spans(), moved[0]))
 
     # Dropped right on top of the next clip (Blender's own drop shuffles it
     # back where it was: Ollie's "ripple dragging does nothing").
     first_name, second_name = names()[0], names()[1]
     first = sc.sequence_editor.strips_all[first_name]
-    yield from drag_clip(sc, first, 60, reg, ch)            # its middle past the next one's middle
-    h.check("dragging a panel onto the middle of the next one swaps them (even though Blender bounced it back)",
-            names()[:2] == [second_name, first_name] and spans() == [(1, 49), (49, 97), (97, 145)],
-            (names(), spans(), moved[0]))
+    yield from drag_clip(sc, first, 60, reg, ch)            # dropped right on the next one
+    m = moved[0]
+    h.check("dragging a panel onto the next one: ripple move too (even though Blender bounced it back)",
+            m > 0 and names()[:2] == [first_name, second_name] and spans()[0] == (1 + m, 49 + m)
+            and spans()[1] == (49 + m, 97 + m), (names(), spans(), m))
+    yield from drag_clip(sc, sc.sequence_editor.strips_all[first_name], -(m + 15), reg, ch)
 
     # Like resizing: a clip on another ripple track (here the Script lane)
     # under the third panel moves along when the second is dragged past it.
