@@ -322,8 +322,34 @@ def _start(layouts, first_interval):
     _run(restore_steps(bpy.context.window_manager.windows[0], layouts), first_interval, layouts)
 
 
+# Areas added to a mode's own layout after Ollie may have kept his own: a kept
+# layout without them is dropped once, so the new area shows ({mode: area}).
+ADDED = {"Edit": "script"}
+ADDED_KEY = "layouts_added"
+
+
+def _drop_outdated():
+    kept = dict(user_settings.get(KEY) or {})
+    done = set(user_settings.get(ADDED_KEY) or [])
+    before = set(done)
+    changed = False
+    for mode, area in ADDED.items():
+        tag = f"{mode}:{area}"
+        if tag in done:
+            continue
+        done.add(tag)
+        if mode in kept and area not in _leaves(kept[mode]):
+            del kept[mode]
+            changed = True
+    if done != before:
+        user_settings.set(ADDED_KEY, sorted(done))
+    if changed:
+        user_settings.set(KEY, kept)
+
+
 def restore():
     """At start: put the kept layouts back (from a timer: needs the UI)."""
+    _drop_outdated()
     layouts = user_settings.get(KEY) or {}
     if layouts:
         _start(layouts, 0.3)

@@ -24,11 +24,13 @@ MODES = {
         {"size": 0.30, "area": "timeline"},
     ]},
     # Cutting the real video on the same timeline: media (your files, drag
-    # them onto the timeline) | the video preview; the timeline below.
+    # them onto the timeline) | the video preview | the script (Ollie: "I need
+    # to be able to see the script view in edit mode"); the timeline below.
     "Edit": {"rows": [
         {"size": 0.58, "columns": [
-            {"size": 0.24, "area": "media"},
-            {"size": 0.76, "area": "preview"},
+            {"size": 0.20, "area": "media"},
+            {"size": 0.58, "area": "preview"},
+            {"size": 0.22, "area": "script"},
         ]},
         {"size": 0.42, "area": "timeline"},
     ]},

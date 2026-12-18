@@ -76,5 +76,22 @@ def steps():
             kinds(mem._mode_screen("Storyboard")) == want, kinds(mem._mode_screen("Storyboard")))
     h.screenshot("layout_interrupted")
 
+    # The script view added to Edit mode (Ollie): an Edit layout kept from
+    # before (no script) is dropped once, so the script shows.
+    edit = mem._mode_screen("Edit")
+    h.check("Edit mode has the script view", any(a.type == 'TEXT_EDITOR' for a in edit.areas),
+            sorted(a.type for a in edit.areas))
+    old_edit = {"rows": [{"size": 0.6, "columns": [{"size": 0.3, "area": "media"}, {"size": 0.7, "area": "preview"}]},
+                         {"size": 0.4, "area": "timeline"}]}
+    settings.set(mem.ADDED_KEY, [])
+    settings.set(mem.KEY, {"Edit": old_edit, "Storyboard": own})
+    mem._drop_outdated()
+    h.check("...a kept Edit layout without it is dropped once (others kept)",
+            "Edit" not in settings.get(mem.KEY) and "Storyboard" in settings.get(mem.KEY), settings.get(mem.KEY))
+    settings.set(mem.KEY, {"Edit": old_edit})
+    mem._drop_outdated()
+    h.check("...only once (a layout Ollie makes without it later stays)", "Edit" in settings.get(mem.KEY))
+    settings.set(mem.KEY, {})
+
 
 h.run(steps())
