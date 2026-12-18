@@ -1661,7 +1661,7 @@ Plastron/
   picture at the playhead at the project's size (3840×2160). Footage of
   any size comes in fitting the frame (a 4K video at scale 1).
 - Edit mode (Ollie: "seperate workspaces for storyboard, video, sound
-  design"; chose Edit first): layout media bin 20 % | preview 58 % |
+  design"; chose Edit first): layout media bin 24 % | preview 54 % |
   script 22 % (Ollie: "I need to be able to see the script view in edit
   mode"; a kept Edit layout from before without it is dropped once:
   layout_memory.ADDED) over the timeline 42 %. The media bin is Blender's file browser (thumbnails,
