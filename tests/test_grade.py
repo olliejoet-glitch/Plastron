@@ -1,6 +1,7 @@
 """Grade mode: layout (picture + scopes + timeline), a clip's grade (wheels,
 brightness / contrast, saturation, white balance), looks, copy / paste,
-Grade Everything."""
+Grade Everything, levels / curves, hiding a grade (G: one clip, Shift+G:
+every clip)."""
 
 import os
 import subprocess
@@ -111,6 +112,87 @@ def steps():
     yield 0.2
     h.check("...and stays as long as the project", clips.end(everything) == clips.end(b),
             (clips.end(everything), clips.end(b)))
+
+
+    # Levels + curves (Ollie: "a levels curves controller when grading").
+    sc.frame_current = 10
+    for s in clips.all_clips(sc):
+        s.select = s == a
+    sc.sequence_editor.active_strip = a
+    with h.override('PREVIEW'):
+        bpy.ops.plastron.grade_reset()
+    plain = render(sc, os.path.join(folder, "plain.png"))
+    m = grade.mods(a)
+    h.check("a graded clip has a Curves modifier (levels + RGB curves)", m['CURVES'] is not None)
+    grade.set_curves(m['CURVES'].curve_mapping, curves=[[[0, 0], [0.4, 0.75], [1, 1]],
+                                                        [[0, 0], [1, 1]], [[0, 0], [1, 1]], [[0, 0], [1, 1]]])
+    lifted = render(sc, os.path.join(folder, "curve.png"))
+    h.check("...pulling the curve's middle up brightens the mid-grey clip", lifted[0] > plain[0] + 0.05,
+            (plain[:3], lifted[:3]))
+    v = grade.values(a)
+    h.check("...the curve is part of the grade (copy / paste, looks)",
+            len(v["curves"]) == 4 and [round(x, 2) for x in v["curves"][0][1]] == [0.4, 0.75], v["curves"][0])
+    for s in clips.all_clips(sc):
+        s.select = s == b
+    sc.sequence_editor.active_strip = b
+    grade.apply(b, dict(v), reset=True)
+    h.check("...pasted onto another clip, it gets the same curve",
+            [round(x, 2) for x in grade.values(b)["curves"][0][1]] == [0.4, 0.75])
+    grade.apply(b, {}, reset=True)
+    h.check("...Reset puts it back straight", grade.values(b)["curves"][0] == [[0.0, 0.0], [1.0, 1.0]],
+            grade.values(b)["curves"][0])
+
+    # Hide / show a grade: G (the selected clip), Shift+G (every clip).
+    for s in clips.all_clips(sc):
+        s.select = s == a
+    sc.sequence_editor.active_strip = a
+    a.color_saturation = 0.3
+    graded = render(sc, os.path.join(folder, "graded.png"))
+    tl = h.area('SEQUENCE_EDITOR')
+    reg = h.region(tl)
+    h.move(reg.x + reg.width // 2, reg.y + reg.height // 2)
+    yield 0.2
+    h.key('G')
+    yield 0.4
+    sc = bpy.context.scene
+    a = sc.sequence_editor.strips_all[a.name]
+    shown = render(sc, os.path.join(folder, "hidden.png"))
+    h.check("G hides the selected clip's grade: the original shows (modifiers off, saturation parked)",
+            a.get(grade.HIDDEN) and all(md.mute for md in a.modifiers) and a.color_saturation == 1.0
+            and abs(shown[0] - before[0]) < 0.02, (shown[:3], before[:3], a.color_saturation))
+    h.check("...its grade is kept while hidden", abs(grade.values(a)["saturation"] - 0.3) < 1e-6
+            and [round(x, 2) for x in grade.values(a)["curves"][0][1]] == [0.4, 0.75])
+    h.key('G')
+    yield 0.4
+    a = bpy.context.scene.sequence_editor.strips_all[a.name]
+    back = render(bpy.context.scene, os.path.join(folder, "back.png"))
+    h.check("...G again shows it, as it was", not a.get(grade.HIDDEN) and not any(md.mute for md in a.modifiers)
+            and abs(a.color_saturation - 0.3) < 1e-6 and abs(back[0] - graded[0]) < 0.02, (back[:3], graded[:3]))
+    h.key('G', shift=True)
+    yield 0.4
+    sc = bpy.context.scene
+    everything = grade.everything_clip(sc)
+    a = sc.sequence_editor.strips_all[a.name]
+    h.check("Shift+G hides every grade (Grade Everything too)", sc.get(grade.ALL_HIDDEN)
+            and all(md.mute for md in a.modifiers) and all(md.mute for md in everything.modifiers)
+            and everything.color_saturation == 1.0, (sc.get(grade.ALL_HIDDEN), everything.color_saturation))
+    h.redraw()
+    yield 0.4
+    h.screenshot("grade_hidden")
+    h.key('G', shift=True)
+    yield 0.4
+    sc = bpy.context.scene
+    everything = grade.everything_clip(sc)
+    h.check("...Shift+G again shows them all", not sc.get(grade.ALL_HIDDEN)
+            and not any(md.mute for md in everything.modifiers) and everything.color_saturation == 0.0,
+            everything.color_saturation)
+    h.key('Z', ctrl=True)
+    yield 0.6
+    sc = bpy.context.scene
+    h.check("...one Ctrl+Z hides them again", bool(sc.get(grade.ALL_HIDDEN)))
+    h.redraw()
+    yield 0.4
+    h.screenshot("grade_curves")
 
 
 h.run(steps())

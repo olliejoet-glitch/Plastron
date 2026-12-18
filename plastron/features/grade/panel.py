@@ -1,6 +1,7 @@
 """The Grade panel (Grade mode, the picture's sidebar): the selected clip's
 lift / gamma / gain wheels, brightness, contrast, saturation, white balance,
-looks, copy / paste, and Grade Everything."""
+levels + curves, looks, copy / paste, Grade Everything, and hide / show
+(this clip's grade, every grade)."""
 
 import bpy
 
@@ -23,15 +24,32 @@ class PLASTRON_PT_grade(bpy.types.Panel):
         layout = self.layout
         sed = context.scene.sequence_editor
         strip = sed.active_strip if sed else None
+        scene = context.scene
+        all_off = bool(scene.get(grade.ALL_HIDDEN))
         row = layout.row(align=True)
         row.operator("plastron.grade_everything", icon='WORLD')
+        sub = row.row(align=True)
+        sub.alert = all_off
+        sub.operator("plastron.grade_toggle_all", text="All Hidden" if all_off else "All Grades",
+                     icon='HIDE_ON' if all_off else 'HIDE_OFF', depress=all_off)
         if not grade.gradable(strip) or not strip.select:
             layout.label(text="Select a clip to grade it")
             return
-        layout.label(text=strip.name, icon='COLOR')
         if not grade.is_graded(strip):
+            layout.label(text=strip.name, icon='COLOR')
             layout.operator("plastron.grade_start", icon='COLOR')
             return
+        off = bool(strip.get(grade.HIDDEN))
+        row = layout.row(align=True)
+        row.label(text=strip.name, icon='COLOR')
+        sub = row.row(align=True)
+        sub.alert = off
+        sub.operator("plastron.grade_toggle", text="Hidden" if off else "Grade",
+                     icon='HIDE_ON' if off else 'HIDE_OFF', depress=off)
+        if off or all_off:
+            layout.label(text="Grade hidden: showing the original", icon='INFO')
+            layout = layout.column()
+            layout.enabled = False            # (edits wait until it's showing again)
         m = grade.mods(strip)
         cb = m['COLOR_BALANCE'].color_balance
         wheels = layout.grid_flow(columns=3, even_columns=True, align=True)
@@ -46,6 +64,14 @@ class PLASTRON_PT_grade(bpy.types.Panel):
         col.prop(strip, "color_saturation", text="Saturation", slider=True)
         row = layout.row(align=True)
         row.prop(m['WHITE_BALANCE'], "white_value", text="White")
+        if m['CURVES'] is None:
+            layout.operator("plastron.grade_start", text="Add Curves", icon='FCURVE')
+        else:
+            box = layout.box()
+            box.label(text="Levels and Curves", icon='FCURVE')
+            # (drag points on the curve; C / R / G / B picks the curve; the black /
+            # white levels set the input's darkest / brightest)
+            box.template_curve_mapping(m['CURVES'], "curve_mapping", type='COLOR', levels=True)
         row = layout.row(align=True)
         row.menu("PLASTRON_MT_grade_looks", text="Looks", icon='PRESET')
         row.operator("plastron.grade_copy", text="", icon='COPYDOWN')

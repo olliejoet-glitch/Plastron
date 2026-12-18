@@ -1877,6 +1877,19 @@ Plastron/
   "Grade" video track (made if missing) over the whole project, kept as long
   as the project, graded like any clip. The Grade panel shares the sidebar's
   "Clip" tab (under the Clip panel in Edit mode; alone in Grade mode).
+  Levels + curves (Ollie): a 4th modifier "Plastron Curves" (Blender's
+  CURVES: C / R / G / B curves you drag, black / white levels) drawn in the
+  Grade panel (template_curve_mapping, levels on); part of values() /
+  apply() (copy / paste, looks, Reset = straight). Older graded clips get it
+  from the panel's "Add Curves" (is_graded = has the Balance modifier).
+  Hide / show (Ollie: "quickly hide and show my grade on each and also
+  every clip"): G over the timeline / preview (or the eye next to the clip's
+  name) hides the selected clips' grades, Shift+G (or "All Grades" at the
+  panel's top) every grade incl. Grade Everything. strip["plastron_grade_
+  off"] / scene["plastron_grades_off"]; hidden = modifiers muted and the
+  saturation / tint parked in strip["plastron_grade_park"] (values() reads
+  the parked ones; the panel's controls are greyed while hidden). Undoable.
+  Exports show what you see (hidden grades export ungraded).
 - Audio mode (Ollie: "next phase"): layout picture 34 % (no sidebar) over
   the timeline 66 % with its sidebar showing the Sound tab: Mix (each audio
   track: volume, Solo, Duck) and Sound Tools. Loudness: BS.1770 LUFS

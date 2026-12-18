@@ -12,7 +12,8 @@ GRADE_TRACK = "Grade"
 # Blender modifier names Plastron gives a graded clip (in this order).
 MODIFIERS = (("Plastron Balance", 'COLOR_BALANCE'),
              ("Plastron Bright", 'BRIGHT_CONTRAST'),
-             ("Plastron White", 'WHITE_BALANCE'))
+             ("Plastron White", 'WHITE_BALANCE'),
+             ("Plastron Curves", 'CURVES'))         # (levels + RGB curves: drag the points)
 
 # The scopes beside the picture (Grade mode).
 SCOPES = ('WAVEFORM', 'VECTOR_SCOPE')
