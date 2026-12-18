@@ -78,17 +78,55 @@ def _connect_ui():
     for window in wm.windows:
         if window.workspace.sequencer_scene != window.scene:
             window.workspace.sequencer_scene = window.scene
-        for area in window.screen.areas:
+    connect_scripts(text)
+
+
+def connect_scripts(text=None):
+    """Every script view shows the project's script: in EVERY mode, not just
+    the one showing (Ollie: a script view he made in Edit mode stayed empty)."""
+    text = text or bpy.data.texts.get(cfg.SCRIPT_TEXT_NAME)
+    if text is None:
+        return
+    screens = {s for ws in bpy.data.workspaces for s in ws.screens}
+    screens |= {w.screen for w in bpy.context.window_manager.windows}
+    for screen in screens:
+        for area in screen.areas:
             if area.type == 'TEXT_EDITOR' and area.spaces.active.text != text:
                 area.spaces.active.text = text
+
+
+def _after_switch(_context, _mode):
+    connect_scripts()
+
+
+_asked = [False]
+
+
+def connect_soon():
+    """A script view with no script (just made from another editor): fill it
+    from a timer (not from inside a draw)."""
+    if _asked[0]:
+        return
+
+    def run():
+        _asked[0] = False
+        connect_scripts()
+        return None
+    _asked[0] = True
+    bpy.app.timers.register(run, first_interval=0.05)
 
 
 def register():
     bpy.utils.register_class(PLASTRON_PG_project)
     bpy.types.Scene.plastron = bpy.props.PointerProperty(type=PLASTRON_PG_project)
     handlers.on_load(ensure_project)
+    from . import modes
+    modes.after_switch.append(_after_switch)
 
 
 def unregister():
+    from . import modes
+    if _after_switch in modes.after_switch:
+        modes.after_switch.remove(_after_switch)
     del bpy.types.Scene.plastron
     bpy.utils.unregister_class(PLASTRON_PG_project)

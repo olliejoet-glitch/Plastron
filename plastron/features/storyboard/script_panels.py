@@ -358,6 +358,9 @@ def _watch_script():
     """Script view's draw: has the script's text changed? (Then wait for the edit to settle.)"""
     space = bpy.context.space_data
     text = space.text if space else None
+    if text is None and space is not None:
+        from ...core import project
+        project.connect_soon()               # (a script view without the script: give it it)
     if text is None or text.name != defaults.SCRIPT_TEXT_NAME:
         return
     body = text.as_string()

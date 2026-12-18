@@ -1664,7 +1664,10 @@ Plastron/
   design"; chose Edit first): layout media bin 24 % | preview 54 % |
   script 22 % (Ollie: "I need to be able to see the script view in edit
   mode"; a kept Edit layout from before without it is dropped once:
-  layout_memory.ADDED) over the timeline 42 %. The media bin is Blender's file browser (thumbnails,
+  layout_memory.ADDED) over the timeline 42 %. Every script view in every mode shows
+  the script (project.connect_scripts: on load, on mode switch, and from a
+  timer when a script view draws without it; Ollie's own Edit script view
+  stayed empty: only the mode showing at load got it). The media bin is Blender's file browser (thumbnails,
   video / sound / picture filter, starts in the project folder else
   ~/Videos), with an "Add to Timeline" header button (selected files at the
   playhead, one after another). Footage goes on the track under a drop

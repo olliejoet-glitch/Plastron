@@ -59,6 +59,7 @@ def steps():
     # A mode left broken some other way (every area a canvas copy): the
     # next load repairs it.
     settings.set(mem.KEY, {})
+
     builder = h.module("core.layout")
     placed = {}
     gen = builder._build_tree(win, builder.reduce_to_one_area(win), cfg.MODES["Storyboard"], placed)
@@ -92,6 +93,57 @@ def steps():
     mem._drop_outdated()
     h.check("...only once (a layout Ollie makes without it later stays)", "Edit" in settings.get(mem.KEY))
     settings.set(mem.KEY, {})
+    # Ollie: the script view in Edit mode was empty (only the mode showing
+    # when a project opened got the script).
+    script = bpy.data.texts.get(h.module("config.project_defaults").SCRIPT_TEXT_NAME)
+    for a in edit.areas:
+        if a.type == 'TEXT_EDITOR':
+            a.spaces.active.text = None
+    bpy.context.window_manager.plastron_mode = 'Edit'
+    yield 0.5
+    h.redraw()
+    yield 0.5
+    views = [a.spaces.active.text for a in h.window().screen.areas if a.type == 'TEXT_EDITOR']
+    h.check("Edit mode's script view shows the script", views and all(t == script for t in views), views)
+    media = next(a for a in h.window().screen.areas if a.type == 'FILE_BROWSER')
+    media.type = 'TEXT_EDITOR'                       # (an area turned into a script view by hand)
+    yield 0.3
+    h.redraw()
+    yield 0.5
+    h.redraw()
+    yield 0.3
+    h.check("...an area turned into a script view by hand gets the script too",
+            media.spaces.active.text == script, media.spaces.active.text)
+    media.type = 'FILE_BROWSER'
+    yield 0.3
+    bpy.context.window_manager.plastron_mode = 'Storyboard'
+    yield 0.5
+
+    # Ollie: the script view in Edit mode was empty (only the mode showing
+    # when a project opened got the script).
+    script = bpy.data.texts.get(h.module("config.project_defaults").SCRIPT_TEXT_NAME)
+    for a in edit.areas:
+        if a.type == 'TEXT_EDITOR':
+            a.spaces.active.text = None
+    bpy.context.window_manager.plastron_mode = 'Edit'
+    yield 0.5
+    h.redraw()
+    yield 0.5
+    views = [a.spaces.active.text for a in h.window().screen.areas if a.type == 'TEXT_EDITOR']
+    h.check("Edit mode's script view shows the script", views and all(t == script for t in views), views)
+    media = next(a for a in h.window().screen.areas if a.type == 'FILE_BROWSER')
+    media.type = 'TEXT_EDITOR'                       # (an area turned into a script view by hand)
+    yield 0.3
+    h.redraw()
+    yield 0.5
+    h.redraw()
+    yield 0.3
+    h.check("...an area turned into a script view by hand gets the script too",
+            media.spaces.active.text == script, media.spaces.active.text)
+    media.type = 'FILE_BROWSER'
+    yield 0.3
+    bpy.context.window_manager.plastron_mode = 'Storyboard'
+    yield 0.5
 
 
 h.run(steps())
